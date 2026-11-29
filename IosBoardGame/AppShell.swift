@@ -24,7 +24,18 @@ enum AppTab: String, CaseIterable {
 
 final class AppRouter: ObservableObject {
     @Published var selected: AppTab = .home
-    func go(_ tab: AppTab) { selected = tab }
+    @Published var showsSettings = false
+
+    func go(_ tab: AppTab) {
+        selected = tab
+        if showsSettings {
+            withAnimation(.easeOut(duration: 0.18)) { showsSettings = false }
+        }
+    }
+
+    func openSettings() {
+        withAnimation(.easeOut(duration: 0.2)) { showsSettings = true }
+    }
 }
 
 // MARK: - Root
@@ -39,6 +50,12 @@ struct RootView: View {
             page(.log) { MatchLoggerScreen() }
             page(.rulebooks) { ComingSoonScreen(title: "Rulebooks") }
             page(.dice) { ComingSoonScreen(title: "Dice") }
+
+            if router.showsSettings {
+                SettingsScreen()
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .zIndex(1)
+            }
         }
         .background(Theme.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -48,7 +65,7 @@ struct RootView: View {
     }
 
     private func page<Content: View>(_ tab: AppTab, @ViewBuilder content: () -> Content) -> some View {
-        let isSelected = router.selected == tab
+        let isSelected = router.selected == tab && !router.showsSettings
         return content()
             .opacity(isSelected ? 1 : 0)
             .allowsHitTesting(isSelected)
@@ -59,11 +76,30 @@ struct RootView: View {
 // MARK: - Screens
 
 struct HomeScreen: View {
+    @EnvironmentObject private var router: AppRouter
+
     var body: some View {
-        Theme.background
-            .ignoresSafeArea()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityLabel("Home")
+        VStack {
+            HStack {
+                Spacer()
+                Button { router.openSettings() } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(Theme.card))
+                        .shadow(color: Theme.shadow, radius: 8, y: 3)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Settings")
+            }
+            .padding(.top, 8)
+            .padding(.horizontal, 18)
+
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.background.ignoresSafeArea())
     }
 }
 
