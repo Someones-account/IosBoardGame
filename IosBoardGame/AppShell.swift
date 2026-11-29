@@ -25,16 +25,37 @@ enum AppTab: String, CaseIterable {
 final class AppRouter: ObservableObject {
     @Published var selected: AppTab = .home
     @Published var showsSettings = false
+    @Published var showsMatchmaker = false
 
     func go(_ tab: AppTab) {
         selected = tab
-        if showsSettings {
-            withAnimation(.easeOut(duration: 0.18)) { showsSettings = false }
-        }
+        closeOverlays()
     }
 
     func openSettings() {
-        withAnimation(.easeOut(duration: 0.2)) { showsSettings = true }
+        withAnimation(.easeOut(duration: 0.2)) {
+            showsMatchmaker = false
+            showsSettings = true
+        }
+    }
+
+    func openMatchmaker() {
+        withAnimation(.easeOut(duration: 0.2)) {
+            showsSettings = false
+            showsMatchmaker = true
+        }
+    }
+
+    func closeMatchmaker() {
+        withAnimation(.easeOut(duration: 0.2)) { showsMatchmaker = false }
+    }
+
+    private func closeOverlays() {
+        guard showsSettings || showsMatchmaker else { return }
+        withAnimation(.easeOut(duration: 0.18)) {
+            showsSettings = false
+            showsMatchmaker = false
+        }
     }
 }
 
@@ -56,6 +77,12 @@ struct RootView: View {
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                     .zIndex(1)
             }
+
+            if router.showsMatchmaker {
+                MatchmakerScreen()
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .zIndex(1)
+            }
         }
         .background(Theme.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -65,7 +92,7 @@ struct RootView: View {
     }
 
     private func page<Content: View>(_ tab: AppTab, @ViewBuilder content: () -> Content) -> some View {
-        let isSelected = router.selected == tab && !router.showsSettings
+        let isSelected = router.selected == tab && !router.showsSettings && !router.showsMatchmaker
         return content()
             .opacity(isSelected ? 1 : 0)
             .allowsHitTesting(isSelected)
@@ -79,9 +106,15 @@ struct HomeScreen: View {
     @EnvironmentObject private var router: AppRouter
 
     var body: some View {
-        VStack {
-            HStack {
-                Spacer()
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("TableTop Hub")
+                    .font(.system(size: 32, weight: .heavy))
+                    .foregroundStyle(Theme.ink)
+                    .accessibilityAddTraits(.isHeader)
+
+                Spacer(minLength: 12)
+
                 Button { router.openSettings() } label: {
                     Image(systemName: "gearshape")
                         .font(.system(size: 19, weight: .semibold))
@@ -94,11 +127,45 @@ struct HomeScreen: View {
                 .accessibilityLabel("Settings")
             }
             .padding(.top, 8)
-            .padding(.horizontal, 18)
+
+            Button { router.openMatchmaker() } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "trophy")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 48, height: 48)
+                        .background(Circle().fill(Theme.accent))
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Matchmaker")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(Theme.ink)
+                        Text("Create a tournament bracket")
+                            .font(.system(size: 13.5))
+                            .foregroundStyle(Theme.muted)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Theme.muted.opacity(0.8))
+                }
+                .padding(16)
+                .background(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(Theme.card)
+                        .shadow(color: Theme.shadow, radius: 8, y: 3)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
 
             Spacer()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, 18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.background.ignoresSafeArea())
     }
 }
