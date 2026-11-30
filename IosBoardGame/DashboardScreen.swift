@@ -85,18 +85,17 @@ private struct DashboardMatchItem: Identifiable {
 struct Dashboard: View {
     @Binding var tab: AppTab
 
-    @ObservedObject private var repository = InMemoryMatchRepository.shared
+    @EnvironmentObject private var router: AppRouter
+    @ObservedObject private var matchStore = MatchStore.shared
     @ObservedObject private var playerStore = PlayerStore.shared
+    @ObservedObject private var gameStore = GameStore.shared
 
-    @State private var selectedGame: Game = GameLibrary.sample.first
-        ?? Game(name: "Catan", shortName: "Catan", color: Color(hex: 0x4E7A63))
+    @State private var selectedGame: Game = GameStore.shared.games.first
+        ?? Game(name: "Catan", shortName: "Catan", colorHex: 0x4E7A63)
     @State private var joinedPlayerIDs: [UUID] = []
     @State private var inactivePlayerIDs: Set<UUID> = []
 
     @State private var showAddPlayerSheet = false
-    @State private var showSettingsAlert = false
-    @State private var showDiceAlert = false
-    @State private var lastDiceRoll = 5
 
     init(tab: Binding<AppTab> = .constant(.home)) {
         _tab = tab
@@ -109,8 +108,8 @@ struct Dashboard: View {
     }
 
     private var displayedMatches: [DashboardMatchItem] {
-        if !repository.matches.isEmpty {
-            return repository.matches
+        if !matchStore.matches.isEmpty {
+            return matchStore.matches
                 .sorted { $0.date > $1.date }
                 .prefix(3)
                 .map { match in
@@ -129,18 +128,18 @@ struct Dashboard: View {
     }
 
     private var gamesPlayedStat: String {
-        repository.matches.isEmpty ? "14" : "\(repository.matches.count)"
+        matchStore.matches.isEmpty ? "14" : "\(matchStore.matches.count)"
     }
 
     private var favoriteGameStat: String {
-        guard !repository.matches.isEmpty else { return "Catan" }
-        let counts = Dictionary(grouping: repository.matches, by: { $0.game.name }).mapValues(\.count)
+        guard !matchStore.matches.isEmpty else { return "Catan" }
+        let counts = Dictionary(grouping: matchStore.matches, by: { $0.game.name }).mapValues(\.count)
         return counts.max(by: { $0.value < $1.value })?.key ?? "—"
     }
 
     private var topChampionStat: String {
-        guard !repository.matches.isEmpty else { return "Nikita" }
-        let winnerNames = repository.matches.flatMap { $0.winners.map(\.player.name) }
+        guard !matchStore.matches.isEmpty else { return "Nikita" }
+        let winnerNames = matchStore.matches.flatMap { $0.winners.map(\.player.name) }
         let counts = Dictionary(grouping: winnerNames, by: { $0 }).mapValues(\.count)
         return counts.max(by: { $0.value < $1.value })?.key ?? "—"
     }
@@ -162,12 +161,6 @@ struct Dashboard: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(DashboardPalette.background.ignoresSafeArea())
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            AppTabBar(selection: $tab, onDice: {
-                lastDiceRoll = Int.random(in: 1...6)
-                showDiceAlert = true
-            })
-        }
         .onAppear {
             if joinedPlayerIDs.isEmpty {
                 joinedPlayerIDs = Array(playerStore.players.prefix(3).map(\.id))
@@ -182,20 +175,6 @@ struct Dashboard: View {
                     withAnimation { joinedPlayerIDs.append(player.id) }
                 }
             }
-        }
-        .alert("Settings", isPresented: $showSettingsAlert) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Settings screen is not implemented yet.")
-        }
-        .alert("Dice Roll", isPresented: $showDiceAlert) {
-            Button("Roll Again") {
-                lastDiceRoll = Int.random(in: 1...6)
-                showDiceAlert = true
-            }
-            Button("Done", role: .cancel) {}
-        } message: {
-            Text("You rolled a \(lastDiceRoll)!")
         }
     }
 
@@ -212,11 +191,14 @@ struct Dashboard: View {
             Spacer()
 
             HStack(spacing: 8) {
+                DashboardHeaderButton(systemImage: "trophy", label: "Matchmaker") {
+                    router.openMatchmaker()
+                }
                 DashboardHeaderButton(systemImage: "magnifyingglass", label: "Search matches") {
                     tab = .history
                 }
                 DashboardHeaderButton(systemImage: "gearshape", label: "Settings") {
-                    showSettingsAlert = true
+                    router.openSettings()
                 }
             }
         }
@@ -236,7 +218,7 @@ struct Dashboard: View {
                 .padding(.leading, 2)
 
             Menu {
-                ForEach(GameLibrary.sample) { game in
+                ForEach(gameStore.games) { game in
                     Button {
                         selectedGame = game
                     } label: {
@@ -647,4 +629,8 @@ private struct DashboardGameThumbnail: View {
 
 #Preview {
     Dashboard()
+        .environmentObject(AppRouter())
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            AppTabBar(selection: .constant(.home))
+        }
 }

@@ -27,6 +27,7 @@ final class AppRouter: ObservableObject {
     @Published var showsSettings = false
     @Published var showsMatchmaker = false
     @Published var resultMatch: LoggedMatch?
+    @Published var showsDiceRoller = false
 
     func go(_ tab: AppTab) {
         selected = tab
@@ -62,6 +63,15 @@ final class AppRouter: ObservableObject {
         withAnimation(.easeOut(duration: 0.2)) { resultMatch = nil }
     }
 
+    func openDiceRoller() {
+        closeOverlays()
+        showsDiceRoller = true
+    }
+
+    func closeDiceRoller() {
+        showsDiceRoller = false
+    }
+
     private enum Overlay: Equatable { case settings, matchmaker, result }
 
     private func closeOtherOverlays(except overlay: Overlay) {
@@ -87,7 +97,7 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            page(.home) { HomeScreen() }
+            page(.home) { Dashboard(tab: $router.selected) }
             page(.history) { MatchHistoryScreen() }
             page(.log) { MatchLoggerScreen() }
             page(.rulebooks) { ComingSoonScreen(title: "Rulebooks") }
@@ -113,9 +123,14 @@ struct RootView: View {
         }
         .background(Theme.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            AppTabBar(selection: $router.selected)
+            AppTabBar(selection: $router.selected) {
+                router.openDiceRoller()
+            }
         }
         .environmentObject(router)
+        .fullScreenCover(isPresented: $router.showsDiceRoller) {
+            DiceRollerScreen()
+        }
     }
 
     private func page<Content: View>(_ tab: AppTab, @ViewBuilder content: () -> Content) -> some View {
@@ -223,6 +238,7 @@ struct ComingSoonScreen: View {
 
 struct AppTabBar: View {
     @Binding var selection: AppTab
+    var onDice: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 0) {
@@ -242,7 +258,13 @@ struct AppTabBar: View {
                 .ignoresSafeArea(edges: .bottom)
         )
         .overlay(alignment: .top) {
-            Button { selection = .dice } label: {
+            Button {
+                if let onDice {
+                    onDice()
+                } else {
+                    selection = .dice
+                }
+            } label: {
                 Image(systemName: AppTab.dice.icon)
                     .font(.system(size: 26))
                     .foregroundStyle(.white)

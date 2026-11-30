@@ -380,25 +380,21 @@ struct DiceRollerScreen: View {
         guard !isRolling else { return }
         isRolling = true
 
-        Task {
-            // 6 quick shuffle ticks for a snappy student-friendly roll feel
+        Task { @MainActor in
+            // 6 quick shuffle ticks for a snappy roll feel
             for step in 0..<6 {
-                await MainActor.run {
-                    withAnimation(.easeInOut(duration: 0.06)) {
-                        wobbleAngle = step.isMultiple(of: 2) ? 10 : -10
-                        results = (0..<diceCount).map { _ in Int.random(in: 1...selectedType.rawValue) }
-                    }
+                withAnimation(.easeInOut(duration: 0.06)) {
+                    wobbleAngle = step.isMultiple(of: 2) ? 10 : -10
+                    results = (0..<diceCount).map { _ in Int.random(in: 1...selectedType.rawValue) }
                 }
                 try? await Task.sleep(nanoseconds: 55_000_000)
             }
 
             // Land cleanly on final values
-            await MainActor.run {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
-                    wobbleAngle = 0
-                    results = (0..<diceCount).map { _ in Int.random(in: 1...selectedType.rawValue) }
-                    isRolling = false
-                }
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                wobbleAngle = 0
+                results = (0..<diceCount).map { _ in Int.random(in: 1...selectedType.rawValue) }
+                isRolling = false
             }
         }
     }
