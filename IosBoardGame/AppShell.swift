@@ -26,6 +26,7 @@ final class AppRouter: ObservableObject {
     @Published var selected: AppTab = .home
     @Published var showsSettings = false
     @Published var showsMatchmaker = false
+    @Published var resultMatch: LoggedMatch?
 
     func go(_ tab: AppTab) {
         selected = tab
@@ -34,15 +35,22 @@ final class AppRouter: ObservableObject {
 
     func openSettings() {
         withAnimation(.easeOut(duration: 0.2)) {
-            showsMatchmaker = false
+            closeOtherOverlays(except: .settings)
             showsSettings = true
         }
     }
 
     func openMatchmaker() {
         withAnimation(.easeOut(duration: 0.2)) {
-            showsSettings = false
+            closeOtherOverlays(except: .matchmaker)
             showsMatchmaker = true
+        }
+    }
+
+    func openMatchResult(_ match: LoggedMatch) {
+        withAnimation(.easeOut(duration: 0.2)) {
+            closeOtherOverlays(except: .result)
+            resultMatch = match
         }
     }
 
@@ -50,11 +58,24 @@ final class AppRouter: ObservableObject {
         withAnimation(.easeOut(duration: 0.2)) { showsMatchmaker = false }
     }
 
+    func closeMatchResult() {
+        withAnimation(.easeOut(duration: 0.2)) { resultMatch = nil }
+    }
+
+    private enum Overlay: Equatable { case settings, matchmaker, result }
+
+    private func closeOtherOverlays(except overlay: Overlay) {
+        if overlay != .settings { showsSettings = false }
+        if overlay != .matchmaker { showsMatchmaker = false }
+        if overlay != .result { resultMatch = nil }
+    }
+
     private func closeOverlays() {
-        guard showsSettings || showsMatchmaker else { return }
+        guard showsSettings || showsMatchmaker || resultMatch != nil else { return }
         withAnimation(.easeOut(duration: 0.18)) {
             showsSettings = false
             showsMatchmaker = false
+            resultMatch = nil
         }
     }
 }
@@ -83,6 +104,12 @@ struct RootView: View {
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                     .zIndex(1)
             }
+
+            if let match = router.resultMatch {
+                MatchResultScreen(match: match)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .zIndex(1)
+            }
         }
         .background(Theme.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -92,7 +119,10 @@ struct RootView: View {
     }
 
     private func page<Content: View>(_ tab: AppTab, @ViewBuilder content: () -> Content) -> some View {
-        let isSelected = router.selected == tab && !router.showsSettings && !router.showsMatchmaker
+        let isSelected = router.selected == tab
+            && !router.showsSettings
+            && !router.showsMatchmaker
+            && router.resultMatch == nil
         return content()
             .opacity(isSelected ? 1 : 0)
             .allowsHitTesting(isSelected)

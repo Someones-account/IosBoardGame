@@ -22,6 +22,7 @@ struct Game: Identifiable, Hashable, Codable {
     var name: String
     var shortName: String       // text inside the circle (max 5 characters)
     var colorHex: UInt32
+    var imageName: String? = nil // asset-catalog hero artwork, if available
 
     var color: Color { Color(hex: colorHex) }
 }
@@ -51,6 +52,7 @@ struct LoggedMatch: Identifiable, Hashable {
     var date: Date
     var durationMinutes: Int?
     var participants: [Participant]
+    var notes: String? = nil
 }
 
 // MARK: - Persisted records (normalized: only IDs, no copies)
@@ -68,6 +70,7 @@ struct MatchRecord: Codable, Identifiable {
     var date: Date
     var durationMinutes: Int?
     var results: [ParticipantRecord]
+    var notes: String?
 
     init(_ m: LoggedMatch) {
         id = m.id
@@ -76,6 +79,7 @@ struct MatchRecord: Codable, Identifiable {
         date = m.date
         durationMinutes = m.durationMinutes
         results = m.participants.map { ParticipantRecord(playerID: $0.player.id, score: $0.score, isWinner: $0.isWinner) }
+        notes = m.notes
     }
 
     /// nil if the game or all players no longer exist.
@@ -86,7 +90,8 @@ struct MatchRecord: Codable, Identifiable {
         }
         guard !participants.isEmpty else { return nil }
         return LoggedMatch(id: id, game: game, sessionName: sessionName, date: date,
-                           durationMinutes: durationMinutes, participants: participants)
+                           durationMinutes: durationMinutes, participants: participants,
+                           notes: notes)
     }
 }
 
@@ -382,16 +387,22 @@ final class MatchStore: ObservableObject {
         guard g.count >= 3, p.count >= 5 else { return [] }
         func ago(_ days: Int) -> Date { Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date() }
         func match(_ game: Game, _ name: String?, _ days: Int, _ mins: Int,
-                   _ results: [(Player, Int, Bool)]) -> LoggedMatch {
+                   _ results: [(Player, Int, Bool)], notes: String? = nil) -> LoggedMatch {
             LoggedMatch(game: game, sessionName: name, date: ago(days), durationMinutes: mins,
-                        participants: results.map { Participant(player: $0.0, score: $0.1, isWinner: $0.2) })
+                        participants: results.map { Participant(player: $0.0, score: $0.1, isWinner: $0.2) },
+                        notes: notes)
         }
         return [
-            match(g[0], "Friday night", 2, 78, [(p[0], 12, true), (p[1], 8, false), (p[2], 5, false)]),
-            match(g[2], nil, 6, 45, [(p[1], 9, true), (p[0], 7, false), (p[3], 4, false)]),
-            match(g[1], "Hot seat", 13, 120, [(p[2], 3, true), (p[0], 2, false)]),
-            match(g[0], nil, 24, 85, [(p[4], 11, true), (p[0], 10, false), (p[2], 6, false)]),
-            match(g[2], "Office lunch", 60, 50, [(p[3], 10, true), (p[4], 8, false), (p[1], 8, false)])
+            match(g[0], "Friday night", 2, 78, [(p[0], 12, true), (p[1], 8, false), (p[2], 5, false)],
+                  notes: "The longest road changed hands twice in the final turn. Alex sealed the win with a sheep-for-ore trade nobody saw coming."),
+            match(g[2], nil, 6, 45, [(p[1], 9, true), (p[0], 7, false), (p[3], 4, false)],
+                  notes: "A quick lunch break session. Nikita was one level away from victory when the hour ran out."),
+            match(g[1], "Hot seat", 13, 120, [(p[2], 3, true), (p[0], 2, false)],
+                  notes: "Griffins carried the day. Maria never lost a single hero, which is a first for this table."),
+            match(g[0], nil, 24, 85, [(p[4], 11, true), (p[0], 10, false), (p[2], 6, false)],
+                  notes: "The closest finish we have had. One road, one wheat, and a very lucky roll decided it."),
+            match(g[2], "Office lunch", 60, 50, [(p[3], 10, true), (p[4], 8, false), (p[1], 8, false)],
+                  notes: "Piotr leaned into every trick card he owned. Nobody at the table has forgiven him yet.")
         ]
     }
 }
