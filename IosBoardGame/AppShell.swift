@@ -24,7 +24,60 @@ enum AppTab: String, CaseIterable {
 
 final class AppRouter: ObservableObject {
     @Published var selected: AppTab = .home
-    func go(_ tab: AppTab) { selected = tab }
+    @Published var showsSettings = false
+    @Published var showsMatchmaker = false
+    @Published var resultMatch: LoggedMatch?
+
+    func go(_ tab: AppTab) {
+        selected = tab
+        closeOverlays()
+    }
+
+    func openSettings() {
+        withAnimation(.easeOut(duration: 0.2)) {
+            closeOtherOverlays(except: .settings)
+            showsSettings = true
+        }
+    }
+
+    func openMatchmaker() {
+        withAnimation(.easeOut(duration: 0.2)) {
+            closeOtherOverlays(except: .matchmaker)
+            showsMatchmaker = true
+        }
+    }
+
+    func openMatchResult(_ match: LoggedMatch) {
+        withAnimation(.easeOut(duration: 0.2)) {
+            closeOtherOverlays(except: .result)
+            resultMatch = match
+        }
+    }
+
+    func closeMatchmaker() {
+        withAnimation(.easeOut(duration: 0.2)) { showsMatchmaker = false }
+    }
+
+    func closeMatchResult() {
+        withAnimation(.easeOut(duration: 0.2)) { resultMatch = nil }
+    }
+
+    private enum Overlay: Equatable { case settings, matchmaker, result }
+
+    private func closeOtherOverlays(except overlay: Overlay) {
+        if overlay != .settings { showsSettings = false }
+        if overlay != .matchmaker { showsMatchmaker = false }
+        if overlay != .result { resultMatch = nil }
+    }
+
+    private func closeOverlays() {
+        guard showsSettings || showsMatchmaker || resultMatch != nil else { return }
+        withAnimation(.easeOut(duration: 0.18)) {
+            showsSettings = false
+            showsMatchmaker = false
+            resultMatch = nil
+        }
+    }
 }
 
 // MARK: - Root
@@ -39,6 +92,24 @@ struct RootView: View {
             page(.log) { MatchLoggerScreen() }
             page(.rulebooks) { ComingSoonScreen(title: "Rulebooks") }
             page(.dice) { ComingSoonScreen(title: "Dice") }
+
+            if router.showsSettings {
+                SettingsScreen()
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .zIndex(1)
+            }
+
+            if router.showsMatchmaker {
+                MatchmakerScreen()
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .zIndex(1)
+            }
+
+            if let match = router.resultMatch {
+                MatchResultScreen(match: match)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .zIndex(1)
+            }
         }
         .background(Theme.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -49,6 +120,9 @@ struct RootView: View {
 
     private func page<Content: View>(_ tab: AppTab, @ViewBuilder content: () -> Content) -> some View {
         let isSelected = router.selected == tab
+            && !router.showsSettings
+            && !router.showsMatchmaker
+            && router.resultMatch == nil
         return content()
             .opacity(isSelected ? 1 : 0)
             .allowsHitTesting(isSelected)
@@ -59,11 +133,70 @@ struct RootView: View {
 // MARK: - Screens
 
 struct HomeScreen: View {
+    @EnvironmentObject private var router: AppRouter
+
     var body: some View {
-        Theme.background
-            .ignoresSafeArea()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityLabel("Home")
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("TableTop Hub")
+                    .font(.system(size: 32, weight: .heavy))
+                    .foregroundStyle(Theme.ink)
+                    .accessibilityAddTraits(.isHeader)
+
+                Spacer(minLength: 12)
+
+                Button { router.openSettings() } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(Theme.card))
+                        .shadow(color: Theme.shadow, radius: 8, y: 3)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Settings")
+            }
+            .padding(.top, 8)
+
+            Button { router.openMatchmaker() } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "trophy")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 48, height: 48)
+                        .background(Circle().fill(Theme.accent))
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Matchmaker")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(Theme.ink)
+                        Text("Create a tournament bracket")
+                            .font(.system(size: 13.5))
+                            .foregroundStyle(Theme.muted)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Theme.muted.opacity(0.8))
+                }
+                .padding(16)
+                .background(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(Theme.card)
+                        .shadow(color: Theme.shadow, radius: 8, y: 3)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+
+            Spacer()
+        }
+        .padding(.horizontal, 18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Theme.background.ignoresSafeArea())
     }
 }
 

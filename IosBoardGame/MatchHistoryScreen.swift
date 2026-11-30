@@ -147,6 +147,11 @@ struct MatchHistoryScreen: View {
                         .listRowInsets(EdgeInsets(top: 6, leading: 2, bottom: 6, trailing: 2))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
+                        .contentShape(Rectangle())
+                        .onTapGesture { router.openMatchResult(match) }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityHint("Shows the match result")
+                        .accessibilityAction { router.openMatchResult(match) }
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button(role: .destructive) { vm.matchToDelete = match } label: {
                                 Label("Delete", systemImage: "trash")
