@@ -263,6 +263,7 @@ struct MatchmakerScreen: View {
     @State private var selectedGameID: UUID? = GameStore.shared.games.first?.id
     @State private var participants: [Player] = Array(PlayerStore.shared.players.prefix(4))
     @State private var newName = ""
+    @State private var selectedAvatar: PlayerAvatar? = nil
     @State private var bracket: TournamentBracket? =
         BracketBuilder.build(type: .single, participants: Array(PlayerStore.shared.players.prefix(4)))
     @State private var errorMessage: String?
@@ -432,6 +433,15 @@ struct MatchmakerScreen: View {
                     }
                 }
 
+                let trimmedNewName = newName.trimmingCharacters(in: .whitespaces)
+                if !trimmedNewName.isEmpty && !playerStore.exists(name: trimmedNewName) {
+                    AvatarPickerStrip(
+                        selection: $selectedAvatar,
+                        fallbackInitial: trimmedNewName,
+                        circleColor: Theme.avatarPalette[playerStore.players.count % Theme.avatarPalette.count]
+                    )
+                }
+
                 Button(action: generateBracket) {
                     Text("GENERATE BRACKET")
                         .font(.system(size: 14, weight: .bold))
@@ -547,15 +557,16 @@ struct MatchmakerScreen: View {
         let player: Player
         if let existing = playerStore.players.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
             player = existing
-        } else if let created = try? playerStore.createPlayer(name: name) {
+        } else if let created = try? playerStore.createPlayer(name: name, avatar: selectedAvatar) {
             player = created
         } else {
-            player = Player(name: name, colorIndex: participants.count)
+            player = Player(name: name, colorIndex: participants.count, avatar: selectedAvatar)
         }
 
         withAnimation {
             participants.append(player)
             newName = ""
+            selectedAvatar = nil
             bracket = nil
         }
     }
@@ -866,9 +877,7 @@ private struct BracketSlotRow: View {
         ZStack {
             Circle()
                 .fill(slot.player?.color ?? Color(hex: 0x8E8E8E))
-            Text(slot.player?.initial ?? "?")
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(.white)
+            PlayerAvatarGlyph(player: slot.player, size: 30)
         }
         .frame(width: 30, height: 30)
         .overlay(Circle().strokeBorder(Theme.card, lineWidth: 2))

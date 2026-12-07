@@ -151,13 +151,50 @@ struct Game: Identifiable, Hashable, Codable {
     }
 }
 
+enum PlayerAvatar: String, CaseIterable, Codable, Identifiable, Hashable {
+    case crown, shield, flame, dice, bolt, star, hare, tortoise, paw, leaf
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .crown: return "Crown"
+        case .shield: return "Shield"
+        case .flame: return "Flame"
+        case .dice: return "Dice"
+        case .bolt: return "Bolt"
+        case .star: return "Star"
+        case .hare: return "Hare"
+        case .tortoise: return "Tortoise"
+        case .paw: return "Paw"
+        case .leaf: return "Leaf"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .crown: return "crown.fill"
+        case .shield: return "shield.fill"
+        case .flame: return "flame.fill"
+        case .dice: return "die.face.5.fill"
+        case .bolt: return "bolt.fill"
+        case .star: return "star.fill"
+        case .hare: return "hare.fill"
+        case .tortoise: return "tortoise.fill"
+        case .paw: return "pawprint.fill"
+        case .leaf: return "leaf.fill"
+        }
+    }
+}
+
 struct Player: Identifiable, Hashable, Codable {
     var id: UUID = UUID()
     var name: String
     var colorIndex: Int
+    var avatar: PlayerAvatar? = nil
 
     var initial: String { String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased() }
-    var color: Color { Theme.avatarPalette[colorIndex % Theme.avatarPalette.count] }
+    var color: Color { Theme.avatarPalette[abs(colorIndex) % Theme.avatarPalette.count] }
 }
 
 /// A player taking part in the match being logged.
@@ -508,11 +545,11 @@ final class PlayerStore: ObservableObject {
     }
 
     @discardableResult
-    func createPlayer(name: String) throws -> Player {
+    func createPlayer(name: String, avatar: PlayerAvatar? = nil) throws -> Player {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw LibraryError.emptyName }
         guard !exists(name: trimmed) else { throw LibraryError.duplicateName(trimmed) }
-        let player = Player(name: trimmed, colorIndex: players.count)
+        let player = Player(name: trimmed, colorIndex: players.count, avatar: avatar)
         players.append(player)
         persist()
         return player

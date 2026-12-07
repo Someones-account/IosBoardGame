@@ -697,13 +697,84 @@ private struct SquareIconButton: View {
     }
 }
 
+struct PlayerAvatarGlyph: View {
+    let player: Player?
+    var size: CGFloat
+
+    var body: some View {
+        if let symbol = player?.avatar?.symbolName {
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.44, weight: .bold))
+                .foregroundStyle(.white)
+        } else {
+            Text(player?.initial ?? "?")
+                .font(.system(size: size * 0.42, weight: .bold))
+                .foregroundStyle(.white)
+        }
+    }
+}
+
+struct AvatarPickerStrip: View {
+    @Binding var selection: PlayerAvatar?
+    var fallbackInitial: String
+    var circleColor: Color
+
+    private var previewLetter: String {
+        let trimmed = fallbackInitial.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "A" : String(trimmed.prefix(1)).uppercased()
+    }
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                optionButton(avatar: nil, label: "Initial") {
+                    Text(previewLetter)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+
+                ForEach(PlayerAvatar.allCases) { avatar in
+                    optionButton(avatar: avatar, label: avatar.label) {
+                        Image(systemName: avatar.symbolName)
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+            .padding(.horizontal, 2)
+        }
+    }
+
+    private func optionButton<Content: View>(
+        avatar: PlayerAvatar?,
+        label: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        let isSelected = selection == avatar
+        return Button {
+            selection = avatar
+        } label: {
+            content()
+                .frame(width: 38, height: 38)
+                .background(Circle().fill(circleColor))
+                .padding(3)
+                .overlay(
+                    Circle()
+                        .strokeBorder(isSelected ? Theme.accent : .clear, lineWidth: 2.5)
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(label) avatar")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
 private struct AvatarView: View {
     let player: Player
     let size: CGFloat
     var body: some View {
-        Text(player.initial)
-            .font(.system(size: size * 0.4, weight: .bold))
-            .foregroundStyle(.white)
+        PlayerAvatarGlyph(player: player, size: size)
             .frame(width: size, height: size)
             .background(Circle().fill(player.color))
             .accessibilityHidden(true)
@@ -738,12 +809,16 @@ struct AddPlayerSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var newName = ""
+    @State private var selectedAvatar: PlayerAvatar? = nil
     @State private var createError: String?
 
     private var available: [Player] { store.players.filter { !alreadyAdded.contains($0.id) } }
     private var trimmed: String { newName.trimmingCharacters(in: .whitespaces) }
     private var isDuplicate: Bool { !trimmed.isEmpty && store.exists(name: trimmed) }
     private var canCreate: Bool { !trimmed.isEmpty && !isDuplicate }
+    private var nextAvatarColor: Color {
+        Theme.avatarPalette[store.players.count % Theme.avatarPalette.count]
+    }
 
     var body: some View {
         NavigationStack {
@@ -780,7 +855,7 @@ struct AddPlayerSheet: View {
     }
 
     private var quickCreateBar: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             CardCaption(text: "New player")
             HStack(spacing: 10) {
                 TextField("Name", text: $newName)
@@ -797,6 +872,11 @@ struct AddPlayerSheet: View {
                     .disabled(!canCreate)
                     .opacity(canCreate ? 1 : 0.45)
             }
+            CardCaption(text: "Avatar")
+                .padding(.top, 2)
+            AvatarPickerStrip(selection: $selectedAvatar,
+                              fallbackInitial: trimmed,
+                              circleColor: nextAvatarColor)
             if isDuplicate {
                 Text("A player with this name already exists. Pick them from the list above.")
                     .font(.footnote)
@@ -814,7 +894,7 @@ struct AddPlayerSheet: View {
     private func create() {
         guard canCreate else { return }
         do {
-            let created = try store.createPlayer(name: trimmed)
+            let created = try store.createPlayer(name: trimmed, avatar: selectedAvatar)
             onPick(created)
             dismiss()
         } catch {
