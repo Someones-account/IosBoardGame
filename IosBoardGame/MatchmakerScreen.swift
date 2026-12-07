@@ -247,8 +247,8 @@ enum BracketBuilder {
 }
 
 private enum MatchmakerStyle {
-    static let field = Color(hex: 0xEAD8CF)
-    static let chip = Color(hex: 0xEFA183)
+    static let field = Color(light: 0xEAD8CF, dark: 0x352924)
+    static let chip = Color(light: 0xEFA183, dark: 0x7A4232)
 }
 
 // MARK: - Screen
@@ -485,7 +485,7 @@ struct MatchmakerScreen: View {
                             .background(Capsule().fill(Theme.accent))
                         }
                         .padding(12)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(hex: 0xF9E6DF)))
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.badgeBg))
                     }
 
                     if bracket.isDoubleElimination {
@@ -871,7 +871,7 @@ private struct BracketSlotRow: View {
                 .foregroundStyle(.white)
         }
         .frame(width: 30, height: 30)
-        .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+        .overlay(Circle().strokeBorder(Theme.card, lineWidth: 2))
         .shadow(color: Theme.shadow, radius: 2, y: 1)
         .accessibilityHidden(true)
     }

@@ -11,21 +11,23 @@ import UIKit
 // MARK: - Dashboard Palette
 
 private enum DashboardPalette {
-    static let background      = Theme.background
-    static let card            = Theme.card
-    static let innerSurface    = Color(hex: 0xFDFBF8)
-    static let border          = Theme.stroke
-    static let dashedBorder    = Color(hex: 0xC9C0B9)
-    static let primaryText     = Theme.ink
-    static let secondaryText   = Theme.muted
-    static let accent          = Theme.accent
-    static let accentDark      = Color(hex: 0xA94832)
-    static let seeAllText      = Color(hex: 0x7C3A2D)
-    static let badgeBackground = Color(hex: 0xF6E5DF)
-    static let activeGreen     = Color(hex: 0x5C9876)
-    static let chevronGray     = Color(hex: 0xAAA29C)
-    static let rowChevronGray  = Color(hex: 0xB4ADA7)
-    static let cardShadow      = Theme.shadow
+    static let background         = Theme.background
+    static let card               = Theme.card
+    static let innerSurface       = Color(light: 0xFDFBF8, dark: 0x2A231F)
+    static let border             = Theme.stroke
+    static let dashedBorder       = Color(light: 0xC9C0B9, dark: 0x4A3F39)
+    static let primaryText        = Theme.ink
+    static let secondaryText      = Theme.muted
+    static let accent             = Theme.accent
+    static let accentDark         = Color(light: 0xA94832, dark: 0xB84E35)
+    static let seeAllText         = Color(light: 0x7C3A2D, dark: 0xEC9B84)
+    static let badgeBackground    = Theme.badgeBg
+    static let activeGreen        = Color(light: 0x5C9876, dark: 0x6BB088)
+    static let chevronGray        = Color(light: 0xAAA29C, dark: 0x8F827A)
+    static let rowChevronGray     = Color(light: 0xB4ADA7, dark: 0x857870)
+    static let headerButtonBg     = Color(light: 0xFFFFFF, dark: 0x2A231F, lightAlpha: 0.72, darkAlpha: 0.92)
+    static let headerButtonShadow = Color(light: 0x3D2B22, dark: 0x000000, lightAlpha: 0.05, darkAlpha: 0.3)
+    static let cardShadow         = Theme.shadow
 
     static let avatarGradients: [[Color]] = [
         [Color(hex: 0x3358B4), Color(hex: 0x269FC7)],
@@ -437,13 +439,13 @@ private struct DashboardHeaderButton: View {
                 .font(.system(size: 17, weight: .regular))
                 .foregroundStyle(DashboardPalette.primaryText)
                 .frame(width: 38, height: 38)
-                .background(Color.white.opacity(0.72))
+                .background(DashboardPalette.headerButtonBg)
                 .clipShape(Circle())
                 .overlay(
                     Circle()
                         .stroke(DashboardPalette.border.opacity(0.8), lineWidth: 1)
                 )
-                .shadow(color: Color(hex: 0x3D2B22).opacity(0.05), radius: 4, x: 0, y: 2)
+                .shadow(color: DashboardPalette.headerButtonShadow, radius: 4, x: 0, y: 2)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -466,7 +468,7 @@ private struct DashboardPlayerAvatar: View {
                         )
                     )
                     .frame(width: 45, height: 45)
-                    .overlay(Circle().stroke(Color.white, lineWidth: 2))
+                    .overlay(Circle().stroke(DashboardPalette.card, lineWidth: 2))
                     .overlay(
                         Circle()
                             .stroke(DashboardPalette.border, lineWidth: 1)

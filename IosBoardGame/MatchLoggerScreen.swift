@@ -5,19 +5,24 @@
 
 import SwiftUI
 import Combine
+#if canImport(UIKit)
+import UIKit
+#endif
 
 // MARK: - Theme
 
 enum Theme {
-    static let background = Color(hex: 0xFBF8F3)
-    static let card       = Color.white
-    static let accent     = Color(hex: 0xBF5238)
-    static let ink        = Color(hex: 0x2A1B14)
-    static let muted      = Color(hex: 0x7A6B62)
-    static let field      = Color(hex: 0xF4F1EC)
-    static let stroke     = Color(hex: 0xE6DDD2)
-    static let tabBar     = Color(hex: 0xFFFDFA)
-    static let shadow     = Color(red: 0.31, green: 0.18, blue: 0.10).opacity(0.09)
+    static let background = Color(light: 0xFBF8F3, dark: 0x161210)
+    static let card       = Color(light: 0xFFFFFF, dark: 0x221C19)
+    static let accent     = Color(light: 0xBF5238, dark: 0xCF5E43)
+    static let ink        = Color(light: 0x2A1B14, dark: 0xF5EDE6)
+    static let muted      = Color(light: 0x7A6B62, dark: 0xA8988E)
+    static let field      = Color(light: 0xF4F1EC, dark: 0x2D2521)
+    static let stroke     = Color(light: 0xE6DDD2, dark: 0x3A302B)
+    static let tabBar     = Color(light: 0xFFFDFA, dark: 0x1E1815)
+    static let badgeBg    = Color(light: 0xF9E6DF, dark: 0x3D231C)
+    static let badgeText  = Color(light: 0x9E3F28, dark: 0xF09B82)
+    static let shadow     = Color(light: 0x4F2E1A, dark: 0x000000, lightAlpha: 0.09, darkAlpha: 0.38)
 
     static let avatarPalette: [Color] = [
         Color(hex: 0xC8553D), Color(hex: 0x8A9A5B), Color(hex: 0x4F8A9C),
@@ -27,12 +32,30 @@ enum Theme {
 }
 
 extension Color {
-    init(hex: UInt32) {
+    init(hex: UInt32, alpha: Double = 1) {
         self.init(.sRGB,
                   red: Double((hex >> 16) & 0xFF) / 255,
                   green: Double((hex >> 8) & 0xFF) / 255,
                   blue: Double(hex & 0xFF) / 255,
-                  opacity: 1)
+                  opacity: alpha)
+    }
+
+    init(light: UInt32, dark: UInt32, lightAlpha: Double = 1, darkAlpha: Double = 1) {
+        #if canImport(UIKit)
+        self.init(uiColor: UIColor { traits in
+            let isDark = traits.userInterfaceStyle == .dark
+            let hex = isDark ? dark : light
+            let alpha = isDark ? darkAlpha : lightAlpha
+            return UIColor(
+                red: CGFloat((hex >> 16) & 0xFF) / 255,
+                green: CGFloat((hex >> 8) & 0xFF) / 255,
+                blue: CGFloat(hex & 0xFF) / 255,
+                alpha: alpha
+            )
+        })
+        #else
+        self.init(hex: light, alpha: lightAlpha)
+        #endif
     }
 }
 
