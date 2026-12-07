@@ -476,9 +476,7 @@ private struct DashboardPlayerAvatar: View {
                     )
                     .shadow(color: DashboardPalette.primaryText.opacity(0.12), radius: 4, x: 0, y: 3)
 
-                Text(player.initial)
-                    .font(.system(size: 21, weight: .bold))
-                    .foregroundStyle(.white)
+                PlayerAvatarGlyph(player: player, size: 45)
             }
             .opacity(isActive ? 1.0 : 0.55)
 
