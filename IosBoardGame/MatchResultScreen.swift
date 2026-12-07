@@ -126,7 +126,7 @@ private struct GameHero: View {
 
     private var fallbackArtwork: some View {
         ZStack {
-            LinearGradient(colors: [game.color.opacity(0.9), game.color, Theme.ink],
+            LinearGradient(colors: [game.color.opacity(0.9), game.color, Color(hex: 0x2A1B14)],
                            startPoint: .topLeading,
                            endPoint: .bottomTrailing)
 
@@ -228,9 +228,7 @@ private struct ResultRow: View {
 
             ZStack {
                 Circle().fill(participant.player.color)
-                Text(participant.player.initial)
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(.white)
+                PlayerAvatarGlyph(player: participant.player, size: 36)
             }
             .frame(width: 36, height: 36)
             .accessibilityHidden(true)

@@ -10,17 +10,21 @@ import SwiftUI
 private enum DicePalette {
     static let background    = Theme.background
     static let card          = Theme.card
-    static let innerSurface  = Color(hex: 0xFDFBF8)
+    static let innerSurface  = Color(light: 0xFDFBF8, dark: 0x2A231F)
     static let border        = Theme.stroke
     static let primaryText   = Theme.ink
     static let secondaryText = Theme.muted
-    static let mutedText     = Color(hex: 0xAAA29C)
+    static let mutedText     = Color(light: 0xAAA29C, dark: 0x8F827A)
     static let accent        = Theme.accent
-    static let accentDark    = Color(hex: 0xA94832)
-    static let dieTop        = Color(hex: 0xD36B50)
-    static let dieBottom     = Color(hex: 0xA94832)
-    static let badgeBg       = Color(hex: 0xF6E5DF)
-    static let trayGlow      = Color(hex: 0xF1DFD5)
+    static let accentDark    = Color(light: 0xA94832, dark: 0xB84E35)
+    static let dieTop        = Color(light: 0xD36B50, dark: 0xDF795E)
+    static let dieBottom     = Color(light: 0xA94832, dark: 0xAD452D)
+    static let badgeBg       = Theme.badgeBg
+    static let trayGlow      = Color(light: 0xF1DFD5, dark: 0x3D251E)
+    static let ambientGlow   = Color(light: 0xFFFFFF, dark: 0x2E221D, lightAlpha: 0.7, darkAlpha: 0.55)
+    static let closeButtonBg = Color(light: 0xFFFFFF, dark: 0x2A231F, lightAlpha: 0.85, darkAlpha: 0.92)
+    static let trayFill      = Color(light: 0xFFFFFF, dark: 0x221C19, lightAlpha: 0.6, darkAlpha: 0.85)
+    static let subtleShadow  = Color(light: 0x3D2B22, dark: 0x000000, lightAlpha: 0.06, darkAlpha: 0.3)
     static let footerBg      = Theme.tabBar.opacity(0.92)
     static let footerBorder  = Theme.stroke
     static let cardShadow    = Theme.shadow
@@ -73,7 +77,7 @@ struct DiceRollerScreen: View {
             DicePalette.background
                 .overlay(
                     RadialGradient(
-                        colors: [Color.white.opacity(0.7), Color.white.opacity(0)],
+                        colors: [DicePalette.ambientGlow, DicePalette.ambientGlow.opacity(0)],
                         center: .center,
                         startRadius: 10,
                         endRadius: 280
@@ -113,10 +117,10 @@ struct DiceRollerScreen: View {
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(DicePalette.primaryText)
                         .frame(width: 36, height: 36)
-                        .background(Color.white.opacity(0.85))
+                        .background(DicePalette.closeButtonBg)
                         .clipShape(Circle())
                         .overlay(Circle().stroke(DicePalette.border, lineWidth: 1))
-                        .shadow(color: Color(hex: 0x3D2B22).opacity(0.06), radius: 5, y: 3)
+                        .shadow(color: DicePalette.subtleShadow, radius: 5, y: 3)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close dice roller")
@@ -243,7 +247,7 @@ struct DiceRollerScreen: View {
 
         return ZStack {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(Color.white.opacity(0.6))
+                .fill(DicePalette.trayFill)
                 .overlay(
                     RadialGradient(
                         colors: [DicePalette.trayGlow.opacity(0.85), DicePalette.trayGlow.opacity(0)],
@@ -342,7 +346,7 @@ struct DiceRollerScreen: View {
                         .fill(DicePalette.footerBorder)
                         .frame(height: 1)
                 }
-                .shadow(color: Color(hex: 0x3D2B22).opacity(0.05), radius: 12, y: -6)
+                .shadow(color: DicePalette.subtleShadow, radius: 12, y: -6)
                 .ignoresSafeArea(edges: .bottom)
         )
     }

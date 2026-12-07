@@ -331,10 +331,10 @@ private struct MatchRow: View {
                         Text(match.winnerText).lineLimit(1)
                     }
                     .font(.system(size: 11.5, weight: .bold))
-                    .foregroundStyle(Color(hex: 0x9E3F28))
+                    .foregroundStyle(Theme.badgeText)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(Capsule().fill(Color(hex: 0xF9E6DF)))
+                    .background(Capsule().fill(Theme.badgeBg))
 
                     if let mins = match.durationMinutes {
                         Text("\(mins) min").font(.system(size: 12)).foregroundStyle(Theme.muted)
