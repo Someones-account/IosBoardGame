@@ -47,6 +47,7 @@ final class MatchLoggerViewModel: ObservableObject {
     @Published var sessionName = ""
     @Published var date: Date?
     @Published var durationText = ""
+    @Published var notes = ""
     @Published var participants: [Participant] = []
     @Published var lastLogged: LoggedMatch?
     @Published var errorMessage: String?
@@ -55,8 +56,7 @@ final class MatchLoggerViewModel: ObservableObject {
 
     init(gameStore: GameStore = .shared,
          playerStore: PlayerStore = .shared,
-         matchStore: MatchStore = .shared,
-         prefillDemoData: Bool = true) {
+         matchStore: MatchStore = .shared) {
         self.gameStore = gameStore
         self.playerStore = playerStore
         self.matchStore = matchStore
@@ -64,23 +64,22 @@ final class MatchLoggerViewModel: ObservableObject {
         gameStore.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
         playerStore.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
 
-        if prefillDemoData {
-            selectedGameID = gameStore.games.first?.id
-            let known = playerStore.players
-            if known.count >= 3 {
-                participants = [
-                    Participant(player: known[0], score: 12),
-                    Participant(player: known[1], score: 8),
-                    Participant(player: known[2], score: 5)
-                ]
-            }
-        }
+        selectedGameID = gameStore.games.first?.id
     }
 
     var games: [Game] { gameStore.games }
     var selectedGame: Game? { games.first { $0.id == selectedGameID } }
     var canLog: Bool { selectedGame != nil && !participants.isEmpty }
     var addedPlayerIDs: Set<UUID> { Set(participants.map { $0.player.id }) }
+
+    func applyDraft(_ draft: SessionDraft) {
+        selectedGameID = draft.game.id
+        participants = draft.players.map { Participant(player: $0) }
+        sessionName = ""
+        date = nil
+        durationText = ""
+        notes = ""
+    }
 
     func add(_ player: Player) {
         guard !addedPlayerIDs.contains(player.id) else { return }
@@ -98,7 +97,8 @@ final class MatchLoggerViewModel: ObservableObject {
                 sessionName: sessionName,
                 date: date,
                 durationText: durationText,
-                participants: participants
+                participants: participants,
+                notes: notes
             )
             try matchStore.save(match)
             lastLogged = match
@@ -109,10 +109,11 @@ final class MatchLoggerViewModel: ObservableObject {
     }
 
     private func reset() {
-        selectedGameID = nil
+        selectedGameID = gameStore.games.first?.id
         sessionName = ""
         date = nil
         durationText = ""
+        notes = ""
         participants = []
     }
 }
@@ -120,9 +121,10 @@ final class MatchLoggerViewModel: ObservableObject {
 // MARK: - Screen
 
 struct MatchLoggerScreen: View {
+    @EnvironmentObject private var router: AppRouter
     @StateObject private var vm = MatchLoggerViewModel()
     @State private var showAddPlayer = false
-    @State private var showAddGameAlert = false
+    @State private var showAddGameSheet = false
 
     var body: some View {
         ScrollView {
@@ -135,11 +137,12 @@ struct MatchLoggerScreen: View {
 
                 GamePickerCard(games: vm.games,
                                selectedID: $vm.selectedGameID,
-                               onAddGame: { showAddGameAlert = true })
+                               onAddGame: { showAddGameSheet = true })
 
                 DetailsCard(sessionName: $vm.sessionName,
                             date: $vm.date,
-                            duration: $vm.durationText)
+                            duration: $vm.durationText,
+                            notes: $vm.notes)
 
                 PlayersCard(participants: $vm.participants,
                             onDelete: vm.remove,
@@ -153,15 +156,26 @@ struct MatchLoggerScreen: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .background(Theme.background.ignoresSafeArea())
+        .onChange(of: router.sessionDraft) { _, draft in
+            guard let draft else { return }
+            vm.applyDraft(draft)
+            router.sessionDraft = nil
+        }
+        .onAppear {
+            if let draft = router.sessionDraft {
+                vm.applyDraft(draft)
+                router.sessionDraft = nil
+            }
+        }
         .sheet(isPresented: $showAddPlayer) {
             AddPlayerSheet(store: vm.playerStore,
                            alreadyAdded: vm.addedPlayerIDs,
                            onPick: vm.add)
         }
-        .alert("Add game", isPresented: $showAddGameAlert) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Adding games to the library is not implemented yet.")
+        .sheet(isPresented: $showAddGameSheet) {
+            AddGameSheet(store: vm.gameStore) { created in
+                vm.selectedGameID = created.id
+            }
         }
         .alert("Couldn't log session",
                isPresented: Binding(get: { vm.errorMessage != nil },
@@ -173,10 +187,218 @@ struct MatchLoggerScreen: View {
         .alert("Session logged",
                isPresented: Binding(get: { vm.lastLogged != nil },
                                     set: { if !$0 { vm.lastLogged = nil } })) {
+            Button("View Result") {
+                if let m = vm.lastLogged {
+                    vm.lastLogged = nil
+                    router.openMatchResult(m)
+                }
+            }
             Button("OK", role: .cancel) {}
         } message: {
             if let m = vm.lastLogged {
                 Text("\(m.game.name) with \(m.participants.count) player(s) was saved.")
+            }
+        }
+    }
+}
+
+// MARK: - Edit Match Sheet
+
+struct EditMatchSheet: View {
+    let match: LoggedMatch
+    @ObservedObject private var gameStore = GameStore.shared
+    @ObservedObject private var matchStore = MatchStore.shared
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var selectedGameID: UUID = UUID()
+    @State private var sessionName: String = ""
+    @State private var date: Date = Date()
+    @State private var durationText: String = ""
+    @State private var notes: String = ""
+    @State private var participants: [Participant] = []
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    GamePickerCard(games: gameStore.games,
+                                   selectedID: Binding(
+                                       get: { selectedGameID },
+                                       set: { if let id = $0 { selectedGameID = id } }
+                                   ),
+                                   onAddGame: {})
+
+                    Card {
+                        VStack(spacing: 10) {
+                            TextField("Session name (optional)", text: $sessionName)
+                                .font(.system(size: 17))
+                                .modifier(FieldBackground())
+
+                            DatePicker("Played", selection: $date)
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 48)
+                                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.field))
+
+                            TextField("Duration (minutes)", text: $durationText)
+                                .font(.system(size: 17))
+                                .keyboardType(.numberPad)
+                                .modifier(FieldBackground())
+
+                            TextField("Notes (optional)", text: $notes, axis: .vertical)
+                                .lineLimit(2...4)
+                                .font(.system(size: 16))
+                                .padding(.vertical, 10)
+                                .modifier(FieldBackground())
+                        }
+                    }
+
+                    Card {
+                        VStack(alignment: .leading, spacing: 12) {
+                            CardCaption(text: "Players & Scores")
+                            ForEach($participants) { $participant in
+                                PlayerRow(participant: $participant) {
+                                    if participants.count > 1 {
+                                        participants.removeAll { $0.id == participant.id }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(18)
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("Edit Match")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { saveChanges() }
+                }
+            }
+            .onAppear {
+                selectedGameID = match.game.id
+                sessionName = match.sessionName ?? ""
+                date = match.date
+                durationText = match.durationMinutes.map(String.init) ?? ""
+                notes = match.notes ?? ""
+                participants = match.participants
+            }
+            .alert("Couldn't update match",
+                   isPresented: Binding(get: { errorMessage != nil },
+                                        set: { if !$0 { errorMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
+            }
+        }
+    }
+
+    private func saveChanges() {
+        do {
+            let updated = try MatchService.makeMatch(
+                id: match.id,
+                game: gameStore.game(id: selectedGameID),
+                sessionName: sessionName,
+                date: date,
+                durationText: durationText,
+                participants: participants,
+                notes: notes
+            )
+            try matchStore.update(updated)
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+// MARK: - Add Game Sheet
+
+struct AddGameSheet: View {
+    @ObservedObject var store: GameStore
+    let onCreated: (Game) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var shortName = ""
+    @State private var selectedColorHex: UInt32 = GameStore.palette[0]
+    @State private var minPlayers = 2
+    @State private var maxPlayers = 4
+    @State private var rulesSummary = ""
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Game Details") {
+                    TextField("Game name (e.g. Terraforming Mars)", text: $name)
+                        .textInputAutocapitalization(.words)
+                    TextField("Badge text (max 5 chars, optional)", text: $shortName)
+                    Stepper("Min players: \(minPlayers)", value: $minPlayers, in: 1...12)
+                    Stepper("Max players: \(maxPlayers)", value: $maxPlayers, in: minPlayers...20)
+                }
+
+                Section("Tile Color") {
+                    HStack(spacing: 14) {
+                        ForEach(GameStore.palette, id: \.self) { hex in
+                            Button {
+                                selectedColorHex = hex
+                            } label: {
+                                Circle()
+                                    .fill(Color(hex: hex))
+                                    .frame(width: 34, height: 34)
+                                    .overlay(
+                                        Circle()
+                                            .strokeBorder(Theme.ink, lineWidth: selectedColorHex == hex ? 3 : 0)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+
+                Section("Quick Rules Summary (optional)") {
+                    TextEditor(text: $rulesSummary)
+                        .frame(minHeight: 90)
+                }
+
+                if let errorMessage {
+                    Section {
+                        Text(errorMessage)
+                            .foregroundStyle(Theme.accent)
+                    }
+                }
+            }
+            .navigationTitle("Add Game")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Add") {
+                        do {
+                            let created = try store.addGame(
+                                name: name,
+                                shortName: shortName,
+                                colorHex: selectedColorHex,
+                                minPlayers: minPlayers,
+                                maxPlayers: maxPlayers,
+                                rulesSummary: rulesSummary
+                            )
+                            onCreated(created)
+                            dismiss()
+                        } catch {
+                            errorMessage = error.localizedDescription
+                        }
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
             }
         }
     }
@@ -281,6 +503,7 @@ private struct DetailsCard: View {
     @Binding var sessionName: String
     @Binding var date: Date?
     @Binding var duration: String
+    @Binding var notes: String
     @State private var showDatePicker = false
 
     var body: some View {
@@ -312,6 +535,12 @@ private struct DetailsCard: View {
                         .modifier(FieldBackground())
                         .frame(width: 112)
                 }
+
+                TextField("Match notes (optional)", text: $notes, axis: .vertical)
+                    .font(.system(size: 16))
+                    .lineLimit(2...4)
+                    .padding(.vertical, 10)
+                    .modifier(FieldBackground())
             }
         }
         .sheet(isPresented: $showDatePicker) {
@@ -573,4 +802,5 @@ struct AddPlayerSheet: View {
 
 #Preview {
     MatchLoggerScreen()
+        .environmentObject(AppRouter())
 }

@@ -39,6 +39,96 @@ struct TournamentBracket {
     var grandFinal: BracketMatch?
 
     var isDoubleElimination: Bool { !losers.isEmpty || grandFinal != nil }
+
+    var champion: Player? {
+        if isDoubleElimination {
+            guard let gf = grandFinal, let winID = gf.winnerID else { return nil }
+            return gf.slots.first(where: { $0.player?.id == winID })?.player
+        } else {
+            guard let finalMatch = winners.last?.matches.first, let winID = finalMatch.winnerID else { return nil }
+            return finalMatch.slots.first(where: { $0.player?.id == winID })?.player
+        }
+    }
+
+    mutating func selectWinner(playerID: UUID, matchID: UUID) {
+        // 1. Check Winners Bracket
+        for r in winners.indices {
+            if let m = winners[r].matches.firstIndex(where: { $0.id == matchID }) {
+                let match = winners[r].matches[m]
+                guard let winnerPlayer = match.slots.first(where: { $0.player?.id == playerID })?.player else { return }
+                let loserPlayer = match.slots.first(where: { $0.player != nil && $0.player?.id != playerID })?.player
+
+                winners[r].matches[m].winnerID = playerID
+
+                // Advance winner to next winners round
+                if r + 1 < winners.count {
+                    let nextMatchIndex = m / 2
+                    let nextSlotIndex = m % 2
+                    if nextMatchIndex < winners[r + 1].matches.count {
+                        winners[r + 1].matches[nextMatchIndex].slots[nextSlotIndex].player = winnerPlayer
+                        winners[r + 1].matches[nextMatchIndex].winnerID = nil
+                    }
+                } else if isDoubleElimination {
+                    // Winners final champion enters Grand Final slot 0
+                    grandFinal?.slots[0].player = winnerPlayer
+                    grandFinal?.winnerID = nil
+                }
+
+                // Drop loser into Losers Bracket if double elimination
+                if isDoubleElimination, let loserPlayer, !losers.isEmpty {
+                    if r == 0 {
+                        let targetMatch = m / 2
+                        let targetSlot = m % 2
+                        if targetMatch < losers[0].matches.count {
+                            losers[0].matches[targetMatch].slots[targetSlot].player = loserPlayer
+                            losers[0].matches[targetMatch].winnerID = nil
+                        }
+                    } else {
+                        let targetRound = min(losers.count - 1, r * 2 - 1)
+                        let targetMatch = m % losers[targetRound].matches.count
+                        losers[targetRound].matches[targetMatch].slots[1].player = loserPlayer
+                        losers[targetRound].matches[targetMatch].winnerID = nil
+                    }
+                }
+                return
+            }
+        }
+
+        // 2. Check Losers Bracket
+        for r in losers.indices {
+            if let m = losers[r].matches.firstIndex(where: { $0.id == matchID }) {
+                let match = losers[r].matches[m]
+                guard let winnerPlayer = match.slots.first(where: { $0.player?.id == playerID })?.player else { return }
+                losers[r].matches[m].winnerID = playerID
+
+                if r + 1 < losers.count {
+                    let nextCount = losers[r + 1].matches.count
+                    let currentCount = losers[r].matches.count
+                    if nextCount == currentCount {
+                        losers[r + 1].matches[m].slots[0].player = winnerPlayer
+                        losers[r + 1].matches[m].winnerID = nil
+                    } else {
+                        let nextMatch = m / 2
+                        let nextSlot = m % 2
+                        if nextMatch < nextCount {
+                            losers[r + 1].matches[nextMatch].slots[nextSlot].player = winnerPlayer
+                            losers[r + 1].matches[nextMatch].winnerID = nil
+                        }
+                    }
+                } else {
+                    // Losers final champion enters Grand Final slot 1
+                    grandFinal?.slots[1].player = winnerPlayer
+                    grandFinal?.winnerID = nil
+                }
+                return
+            }
+        }
+
+        // 3. Check Grand Final
+        if grandFinal?.id == matchID {
+            grandFinal?.winnerID = playerID
+        }
+    }
 }
 
 enum BracketBuilder {
@@ -61,12 +151,15 @@ enum BracketBuilder {
         var firstRoundMatches: [BracketMatch] = []
         var index = 0
 
-        // Give the byes their own matches so no match is bye vs. bye.
         for _ in 0..<byes {
-            firstRoundMatches.append(BracketMatch(slots: [
-                BracketSlot(player: participants[index]),
-                BracketSlot(player: nil, isBye: true)
-            ]))
+            let p = participants[index]
+            firstRoundMatches.append(BracketMatch(
+                slots: [
+                    BracketSlot(player: p),
+                    BracketSlot(player: nil, isBye: true)
+                ],
+                winnerID: p.id
+            ))
             index += 1
         }
 
@@ -102,7 +195,7 @@ enum BracketBuilder {
                     BracketSlot(player: a),
                     BracketSlot(player: b)
                 ]))
-                next.append(a ?? b)
+                next.append(nil)
             }
 
             rounds.append(BracketRound(label: roundLabel(matches: matches.count, roundIndex: roundIndex),
@@ -120,7 +213,7 @@ enum BracketBuilder {
         let winners = singleElimination(participants)
         let size = nextPowerOfTwo(participants.count)
         let winnerRoundCount = Int(log2(Double(size)))
-        let losersRoundCount = max(0, 2 * winnerRoundCount - 2)
+        let losersRoundCount = max(1, 2 * winnerRoundCount - 2)
 
         var losers: [BracketRound] = []
         for round in 0..<losersRoundCount {
@@ -153,17 +246,6 @@ enum BracketBuilder {
     }
 }
 
-// MARK: - Mock data
-
-private enum MatchmakerMock {
-    static let participants: [Player] = [
-        Player(name: "Nikita", colorIndex: 5),
-        Player(name: "Alex", colorIndex: 6),
-        Player(name: "Masha", colorIndex: 0),
-        Player(name: "Ned", colorIndex: 4)
-    ]
-}
-
 private enum MatchmakerStyle {
     static let field = Color(hex: 0xEAD8CF)
     static let chip = Color(hex: 0xEFA183)
@@ -173,13 +255,18 @@ private enum MatchmakerStyle {
 
 struct MatchmakerScreen: View {
     @EnvironmentObject private var router: AppRouter
+    @ObservedObject private var playerStore = PlayerStore.shared
+    @ObservedObject private var gameStore = GameStore.shared
+    @ObservedObject private var matchStore = MatchStore.shared
 
     @State private var tournamentType: TournamentType = .single
-    @State private var participants: [Player] = MatchmakerMock.participants
+    @State private var selectedGameID: UUID? = GameStore.shared.games.first?.id
+    @State private var participants: [Player] = Array(PlayerStore.shared.players.prefix(4))
     @State private var newName = ""
     @State private var bracket: TournamentBracket? =
-        BracketBuilder.build(type: .single, participants: MatchmakerMock.participants)
+        BracketBuilder.build(type: .single, participants: Array(PlayerStore.shared.players.prefix(4)))
     @State private var errorMessage: String?
+    @State private var savedBanner = false
 
     private var canGenerate: Bool { participants.count >= 2 }
 
@@ -191,7 +278,7 @@ struct MatchmakerScreen: View {
                 bracketCard
             }
             .padding(.horizontal, 18)
-            .padding(.bottom, 24)
+            .padding(.bottom, 100)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background.ignoresSafeArea())
@@ -201,6 +288,11 @@ struct MatchmakerScreen: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(errorMessage ?? "")
+        }
+        .alert("Tournament logged", isPresented: $savedBanner) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("The tournament results have been saved to Match History.")
         }
     }
 
@@ -234,7 +326,30 @@ struct MatchmakerScreen: View {
     private var setupCard: some View {
         MatchmakerCard {
             VStack(alignment: .leading, spacing: 14) {
-                SectionCaption(text: "Tournament type")
+                SectionCaption(text: "Game & Tournament type")
+
+                Menu {
+                    Picker("Game", selection: $selectedGameID) {
+                        ForEach(gameStore.games) { game in
+                            Text(game.name).tag(Optional(game.id))
+                        }
+                    }
+                } label: {
+                    HStack {
+                        let currentGame = gameStore.games.first { $0.id == selectedGameID } ?? gameStore.games.first
+                        Text((currentGame?.name ?? "Select Game").uppercased())
+                            .font(.system(size: 14, weight: .bold))
+                            .tracking(0.6)
+                            .foregroundStyle(Theme.ink)
+                        Spacer()
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(Theme.muted)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(MatchmakerStyle.field))
+                }
 
                 Menu {
                     Picker("Tournament type", selection: $tournamentType) {
@@ -260,8 +375,30 @@ struct MatchmakerScreen: View {
                 }
                 .accessibilityLabel("Tournament type, \(tournamentType.rawValue)")
 
-                SectionCaption(text: "Participants")
-                    .padding(.top, 2)
+                HStack {
+                    SectionCaption(text: "Participants")
+                    Spacer()
+                    Menu("Add from library") {
+                        let available = playerStore.players.filter { p in
+                            !participants.contains(where: { $0.id == p.id })
+                        }
+                        if available.isEmpty {
+                            Text("All saved players added")
+                        } else {
+                            ForEach(available) { player in
+                                Button(player.name) {
+                                    withAnimation {
+                                        participants.append(player)
+                                        bracket = nil
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Theme.accent)
+                }
+                .padding(.top, 2)
 
                 FlowLayout(spacing: 8, lineSpacing: 8) {
                     ForEach(participants) { player in
@@ -319,9 +456,38 @@ struct MatchmakerScreen: View {
     private var bracketCard: some View {
         MatchmakerCard {
             VStack(alignment: .leading, spacing: 14) {
-                SectionCaption(text: "Tournament bracket")
+                HStack {
+                    SectionCaption(text: "Tournament bracket")
+                    Spacer()
+                    if bracket != nil {
+                        Text("Tap a player to advance")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Theme.muted)
+                    }
+                }
 
                 if let bracket {
+                    if let champion = bracket.champion {
+                        HStack(spacing: 10) {
+                            Image(systemName: "crown.fill")
+                                .foregroundStyle(Color(hex: 0xE06A24))
+                            Text("Champion: \(champion.name)")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(Theme.ink)
+                            Spacer()
+                            Button("Save Result") {
+                                saveTournamentResult(champion: champion)
+                            }
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(Theme.accent))
+                        }
+                        .padding(12)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(hex: 0xF9E6DF)))
+                    }
+
                     if bracket.isDoubleElimination {
                         bracketSection(title: "Winners bracket", rounds: bracket.winners)
 
@@ -335,12 +501,20 @@ struct MatchmakerScreen: View {
                                 SubCaption(text: "Grand final")
                                 BracketView(rounds: [
                                     BracketRound(label: "Grand final", matches: [grandFinal])
-                                ])
+                                ]) { matchID, playerID in
+                                    withAnimation {
+                                        self.bracket?.selectWinner(playerID: playerID, matchID: matchID)
+                                    }
+                                }
                             }
                             .padding(.top, 4)
                         }
                     } else {
-                        BracketView(rounds: bracket.winners)
+                        BracketView(rounds: bracket.winners) { matchID, playerID in
+                            withAnimation {
+                                self.bracket?.selectWinner(playerID: playerID, matchID: matchID)
+                            }
+                        }
                     }
                 } else {
                     BracketEmptyState(canGenerate: canGenerate)
@@ -352,7 +526,11 @@ struct MatchmakerScreen: View {
     private func bracketSection(title: String, rounds: [BracketRound]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             SubCaption(text: title)
-            BracketView(rounds: rounds)
+            BracketView(rounds: rounds) { matchID, playerID in
+                withAnimation {
+                    self.bracket?.selectWinner(playerID: playerID, matchID: matchID)
+                }
+            }
         }
     }
 
@@ -366,10 +544,15 @@ struct MatchmakerScreen: View {
             return
         }
 
-        let usedColors = Set(participants.map(\.colorIndex))
-        let colorIndex = (0..<Theme.avatarPalette.count).first { !usedColors.contains($0) }
-            ?? participants.count
-        let player = Player(name: name, colorIndex: colorIndex)
+        let player: Player
+        if let existing = playerStore.players.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+            player = existing
+        } else if let created = try? playerStore.createPlayer(name: name) {
+            player = created
+        } else {
+            player = Player(name: name, colorIndex: participants.count)
+        }
+
         withAnimation {
             participants.append(player)
             newName = ""
@@ -389,6 +572,23 @@ struct MatchmakerScreen: View {
         withAnimation {
             bracket = BracketBuilder.build(type: tournamentType, participants: participants)
         }
+    }
+
+    private func saveTournamentResult(champion: Player) {
+        guard let game = gameStore.games.first(where: { $0.id == selectedGameID }) ?? gameStore.games.first else { return }
+        let matchParticipants = participants.map {
+            Participant(player: $0, score: $0.id == champion.id ? 1 : 0, isWinner: $0.id == champion.id)
+        }
+        let logged = LoggedMatch(
+            game: game,
+            sessionName: "\(tournamentType.rawValue) Tournament",
+            date: Date(),
+            durationMinutes: nil,
+            participants: matchParticipants,
+            notes: "Winner of \(participants.count)-player \(tournamentType.rawValue.lowercased()) bracket."
+        )
+        try? matchStore.save(logged)
+        savedBanner = true
     }
 }
 
@@ -508,6 +708,7 @@ private struct FlowLayout: Layout {
 
 private struct BracketView: View {
     let rounds: [BracketRound]
+    let onSelectWinner: (UUID, UUID) -> Void
 
     private let cardWidth: CGFloat = 150
     private let cardHeight: CGFloat = 92
@@ -538,8 +739,10 @@ private struct BracketView: View {
                     ForEach(Array(rounds.enumerated()), id: \.element.id) { index, round in
                         VStack(spacing: spacing(for: index)) {
                             ForEach(round.matches) { match in
-                                BracketMatchCard(match: match)
-                                    .frame(width: cardWidth, height: cardHeight)
+                                BracketMatchCard(match: match) { playerID in
+                                    onSelectWinner(match.id, playerID)
+                                }
+                                .frame(width: cardWidth, height: cardHeight)
                             }
                         }
                         .padding(.top, topOffset(for: index))
@@ -605,11 +808,20 @@ private struct BracketConnectors: View {
 
 private struct BracketMatchCard: View {
     let match: BracketMatch
+    let onTapPlayer: (UUID) -> Void
 
     var body: some View {
         VStack(spacing: 2) {
             ForEach(match.slots) { slot in
-                BracketSlotRow(slot: slot, isWinner: match.winnerID == slot.player?.id)
+                Button {
+                    if let id = slot.player?.id {
+                        onTapPlayer(id)
+                    }
+                } label: {
+                    BracketSlotRow(slot: slot, isWinner: match.winnerID == slot.player?.id)
+                }
+                .buttonStyle(.plain)
+                .disabled(slot.player == nil)
             }
         }
         .padding(.horizontal, 10)
@@ -689,7 +901,4 @@ private struct BracketEmptyState: View {
 #Preview {
     MatchmakerScreen()
         .environmentObject(AppRouter())
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            AppTabBar(selection: .constant(.home))
-        }
 }

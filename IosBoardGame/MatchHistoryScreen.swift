@@ -60,7 +60,8 @@ struct HistoryFilter: Equatable {
             if let playerID, !m.participants.contains(where: { $0.player.id == playerID }) { return false }
             if let start = period.startDate, m.date < start { return false }
             if outcome != .all {
-                guard let me, let mine = m.participants.first(where: { $0.player.id == me }) else { return false }
+                let subjectID = playerID ?? me
+                guard let subjectID, let mine = m.participants.first(where: { $0.player.id == subjectID }) else { return false }
                 if (outcome == .won) != mine.isWinner { return false }
             }
             if !q.isEmpty {
@@ -84,22 +85,31 @@ final class MatchHistoryViewModel: ObservableObject {
     let matchStore: MatchStore
     let playerStore: PlayerStore
     let gameStore: GameStore
+    let settings: AppSettings
     private var cancellables = Set<AnyCancellable>()
 
     init(matchStore: MatchStore = .shared,
          playerStore: PlayerStore = .shared,
-         gameStore: GameStore = .shared) {
+         gameStore: GameStore = .shared,
+         settings: AppSettings = .shared) {
         self.matchStore = matchStore
         self.playerStore = playerStore
         self.gameStore = gameStore
+        self.settings = settings
 
         matchStore.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
         playerStore.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
         gameStore.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
+        settings.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
     }
 
     var games: [Game] { gameStore.games }
-    var currentPlayerID: UUID? { playerStore.players.first?.id }
+    var currentPlayerID: UUID? {
+        if let id = settings.currentUserID, playerStore.player(id: id) != nil {
+            return id
+        }
+        return playerStore.players.first?.id
+    }
     var visibleMatches: [LoggedMatch] { filter.apply(to: matchStore.matches, me: currentPlayerID) }
 
     func delete(_ match: LoggedMatch) {
@@ -118,7 +128,6 @@ final class MatchHistoryViewModel: ObservableObject {
 struct MatchHistoryScreen: View {
     @EnvironmentObject private var router: AppRouter
     @StateObject private var vm = MatchHistoryViewModel()
-    @State private var showEditAlert = false
 
     var body: some View {
         let matches = vm.visibleMatches
@@ -156,7 +165,7 @@ struct MatchHistoryScreen: View {
                             Button(role: .destructive) { vm.matchToDelete = match } label: {
                                 Label("Delete", systemImage: "trash")
                             }
-                            Button { showEditAlert = true } label: {
+                            Button { router.openEditMatch(match) } label: {
                                 Label("Edit", systemImage: "pencil")
                             }
                             .tint(Color(hex: 0x2F7468))
@@ -179,11 +188,6 @@ struct MatchHistoryScreen: View {
             Button("Delete \(match.game.name) match", role: .destructive) { vm.delete(match) }
         } message: { match in
             Text("\(match.date.formatted(date: .abbreviated, time: .omitted)) · \(match.scoreLine)")
-        }
-        .alert("Edit match", isPresented: $showEditAlert) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Editing a logged match is not implemented yet.")
         }
         .alert("Couldn't delete match",
                isPresented: Binding(get: { vm.errorMessage != nil },
