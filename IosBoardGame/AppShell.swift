@@ -142,7 +142,7 @@ struct RootView: View {
         }
         .background(Theme.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            AppTabBar(selection: $router.selected) {
+            AppTabBar(selection: Binding(get: {router.selected}, set: {router.go($0)})) {
                 router.openDiceRoller()
             }
         }
