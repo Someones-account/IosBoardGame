@@ -4,7 +4,9 @@
 //
 
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 // MARK: - Screen
 
@@ -26,7 +28,7 @@ struct MatchResultScreen: View {
                 NotesCard(notes: match.notes)
             }
             .padding(.horizontal, 18)
-            .padding(.bottom, 24)
+            .padding(.bottom, 100)
         }
         .background(Theme.background.ignoresSafeArea())
     }
@@ -71,6 +73,17 @@ struct MatchResultScreen: View {
                 .accessibilityAddTraits(.isHeader)
 
             Spacer(minLength: 0)
+
+            Button { router.openEditMatch(match) } label: {
+                Image(systemName: "pencil")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(Theme.card))
+                    .shadow(color: Theme.shadow, radius: 8, y: 3)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Edit match")
         }
         .padding(.top, 8)
     }
@@ -98,55 +111,58 @@ private struct GameHero: View {
 
     @ViewBuilder
     private var artwork: some View {
-        if let image = heroImage {
+        #if canImport(UIKit)
+        if let imageName = game.imageName, !imageName.isEmpty, let image = UIImage(named: imageName) {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()
         } else {
-            ZStack {
-                LinearGradient(colors: [game.color.opacity(0.9), game.color, Theme.ink],
-                               startPoint: .topLeading,
-                               endPoint: .bottomTrailing)
-
-                Circle()
-                    .fill(.white.opacity(0.08))
-                    .frame(width: 190, height: 190)
-                    .offset(x: 115, y: -45)
-
-                Circle()
-                    .strokeBorder(.white.opacity(0.10), lineWidth: 18)
-                    .frame(width: 135, height: 135)
-                    .offset(x: -125, y: 55)
-
-                HStack(spacing: -10) {
-                    ForEach(0..<4, id: \.self) { index in
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(.white.opacity(0.07), lineWidth: 12)
-                            .frame(width: 72, height: 72)
-                            .rotationEffect(.degrees(Double(index) * 18 - 20))
-                    }
-                }
-                .offset(x: 80, y: 30)
-
-                Image(systemName: gameSymbol)
-                    .font(.system(size: 78, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.24))
-                    .offset(x: -80, y: -8)
-
-                Text(game.shortName.uppercased())
-                    .font(.system(size: 54, weight: .black))
-                    .tracking(2)
-                    .foregroundStyle(.white.opacity(0.16))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .offset(x: 45, y: 25)
-            }
+            fallbackArtwork
         }
+        #else
+        fallbackArtwork
+        #endif
     }
 
-    private var heroImage: UIImage? {
-        guard let imageName = game.imageName else { return nil }
-        return UIImage(named: imageName)
+    private var fallbackArtwork: some View {
+        ZStack {
+            LinearGradient(colors: [game.color.opacity(0.9), game.color, Theme.ink],
+                           startPoint: .topLeading,
+                           endPoint: .bottomTrailing)
+
+            Circle()
+                .fill(.white.opacity(0.08))
+                .frame(width: 190, height: 190)
+                .offset(x: 115, y: -45)
+
+            Circle()
+                .strokeBorder(.white.opacity(0.10), lineWidth: 18)
+                .frame(width: 135, height: 135)
+                .offset(x: -125, y: 55)
+
+            HStack(spacing: -10) {
+                ForEach(0..<4, id: \.self) { index in
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(.white.opacity(0.07), lineWidth: 12)
+                        .frame(width: 72, height: 72)
+                        .rotationEffect(.degrees(Double(index) * 18 - 20))
+                }
+            }
+            .offset(x: 80, y: 30)
+
+            Image(systemName: gameSymbol)
+                .font(.system(size: 78, weight: .bold))
+                .foregroundStyle(.white.opacity(0.24))
+                .offset(x: -80, y: -8)
+
+            Text(game.shortName.uppercased())
+                .font(.system(size: 54, weight: .black))
+                .tracking(2)
+                .foregroundStyle(.white.opacity(0.16))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .offset(x: 45, y: 25)
+        }
     }
 
     private var gameSymbol: String {
@@ -345,30 +361,17 @@ private struct ResultCaption: View {
     }
 }
 
-// MARK: - Preview
-
-private enum MatchResultPreview {
-    static let match: LoggedMatch = {
-        let players = PlayerStore.demoPlayers
-        return LoggedMatch(
-            game: GameStore.defaults[0],
-            sessionName: nil,
-            date: Date(),
-            durationMinutes: 78,
-            participants: [
-                Participant(player: players[0], score: 12, isWinner: true),
-                Participant(player: players[1], score: 8),
-                Participant(player: players[2], score: 5)
-            ],
-            notes: "The longest road changed hands twice in the final turn. Alex sealed the win with a sheep-for-ore trade nobody saw coming."
-        )
-    }()
-}
-
 #Preview {
-    MatchResultScreen(match: MatchResultPreview.match)
-        .environmentObject(AppRouter())
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            AppTabBar(selection: .constant(.history))
-        }
+    MatchResultScreen(match: MatchStore().matches.first ?? LoggedMatch(
+        game: GameStore.defaults[0],
+        sessionName: nil,
+        date: Date(),
+        durationMinutes: 78,
+        participants: [
+            Participant(player: PlayerStore.demoPlayers[0], score: 12, isWinner: true),
+            Participant(player: PlayerStore.demoPlayers[1], score: 8)
+        ],
+        notes: "Sample match preview."
+    ))
+    .environmentObject(AppRouter())
 }
