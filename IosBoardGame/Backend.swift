@@ -15,6 +15,92 @@ enum AppEnvironment {
     static let useDemoData = true
 }
 
+// MARK: - App Settings
+
+enum AppFontChoice: String, CaseIterable, Identifiable, Codable {
+    case system = "System"
+    case rounded = "Rounded"
+    case serif = "Serif"
+    case mono = "Mono"
+
+    var id: String { rawValue }
+
+    var design: Font.Design {
+        switch self {
+        case .system: return .default
+        case .rounded: return .rounded
+        case .serif: return .serif
+        case .mono: return .monospaced
+        }
+    }
+}
+
+enum AppTextSize: String, CaseIterable, Identifiable, Codable {
+    case small = "Small"
+    case medium = "Medium"
+    case large = "Large"
+
+    var id: String { rawValue }
+
+    var dynamicTypeSize: DynamicTypeSize {
+        switch self {
+        case .small: return .small
+        case .medium: return .large
+        case .large: return .xLarge
+        }
+    }
+}
+
+final class AppSettings: ObservableObject {
+    static let shared = AppSettings()
+
+    @Published var darkMode: Bool {
+        didSet { UserDefaults.standard.set(darkMode, forKey: "settings.darkMode") }
+    }
+    @Published var fontChoice: AppFontChoice {
+        didSet { UserDefaults.standard.set(fontChoice.rawValue, forKey: "settings.fontChoice") }
+    }
+    @Published var textSize: AppTextSize {
+        didSet { UserDefaults.standard.set(textSize.rawValue, forKey: "settings.textSize") }
+    }
+    @Published var currentUserID: UUID? {
+        didSet {
+            if let id = currentUserID {
+                UserDefaults.standard.set(id.uuidString, forKey: "settings.currentUserID")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "settings.currentUserID")
+            }
+        }
+    }
+
+    var appFont: Font {
+        .system(.body, design: fontChoice.design)
+    }
+
+    init() {
+        let defaults = UserDefaults.standard
+        self.darkMode = defaults.object(forKey: "settings.darkMode") as? Bool ?? false
+        if let rawFont = defaults.string(forKey: "settings.fontChoice"),
+           let parsedFont = AppFontChoice(rawValue: rawFont) {
+            self.fontChoice = parsedFont
+        } else {
+            self.fontChoice = .system
+        }
+        if let rawSize = defaults.string(forKey: "settings.textSize"),
+           let parsedSize = AppTextSize(rawValue: rawSize) {
+            self.textSize = parsedSize
+        } else {
+            self.textSize = .medium
+        }
+        if let rawID = defaults.string(forKey: "settings.currentUserID"),
+           let parsedID = UUID(uuidString: rawID) {
+            self.currentUserID = parsedID
+        } else {
+            self.currentUserID = PlayerStore.demoPlayers.first?.id
+        }
+    }
+}
+
 // MARK: - Domain models
 
 struct Game: Identifiable, Hashable, Codable {
@@ -23,6 +109,9 @@ struct Game: Identifiable, Hashable, Codable {
     var shortName: String       // text inside the circle (max 5 characters)
     var colorHex: UInt32
     var imageName: String? = nil // asset-catalog hero artwork, if available
+    var minPlayers: Int = 2
+    var maxPlayers: Int = 6
+    var rulesSummary: String = ""
 
     var color: Color { Color(hex: colorHex) }
 }
@@ -234,9 +323,36 @@ final class GameStore: ObservableObject {
     static let palette: [UInt32] = [0x4E7A63, 0x5C7FA3, 0xC98B4A, 0xB4647A, 0x8E6BB0, 0x6B8F71]
 
     static let defaults: [Game] = [
-        Game(id: UUID(uuidString: "6F1A0001-0000-4000-8000-000000000001")!, name: "Catan", shortName: "Catan", colorHex: 0x4E7A63),
-        Game(id: UUID(uuidString: "6F1A0001-0000-4000-8000-000000000002")!, name: "HoMM", shortName: "HoMM", colorHex: 0x5C7FA3),
-        Game(id: UUID(uuidString: "6F1A0001-0000-4000-8000-000000000003")!, name: "Munchkin", shortName: "Munch", colorHex: 0xC98B4A)
+        Game(
+            id: UUID(uuidString: "6F1A0001-0000-4000-8000-000000000001")!,
+            name: "Catan",
+            shortName: "Catan",
+            colorHex: 0x4E7A63,
+            imageName: "catan_box",
+            minPlayers: 3,
+            maxPlayers: 4,
+            rulesSummary: "Collect and trade Brick, Lumber, Wool, Grain, and Ore to build roads, settlements, and cities. First player to reach 10 Victory Points on their turn wins."
+        ),
+        Game(
+            id: UUID(uuidString: "6F1A0001-0000-4000-8000-000000000002")!,
+            name: "HoMM",
+            shortName: "HoMM",
+            colorHex: 0x5C7FA3,
+            imageName: "homm_box",
+            minPlayers: 2,
+            maxPlayers: 4,
+            rulesSummary: "Explore tiles, flag mines, recruit fantasy armies, and level up your Hero. Capture enemy towns or fulfill the scenario objective to claim victory."
+        ),
+        Game(
+            id: UUID(uuidString: "6F1A0001-0000-4000-8000-000000000003")!,
+            name: "Munchkin",
+            shortName: "Munch",
+            colorHex: 0xC98B4A,
+            imageName: "munchkin_box",
+            minPlayers: 3,
+            maxPlayers: 6,
+            rulesSummary: "Kick open dungeon doors, fight monsters, equip ridiculous gear, and backstab friends. First player to reach Level 10 by defeating a monster wins."
+        )
     ]
 
     @Published private(set) var games: [Game] = []
@@ -256,7 +372,12 @@ final class GameStore: ObservableObject {
     func game(id: UUID) -> Game? { games.first { $0.id == id } }
 
     @discardableResult
-    func addGame(name: String, shortName: String = "", colorHex: UInt32? = nil) throws -> Game {
+    func addGame(name: String,
+                 shortName: String = "",
+                 colorHex: UInt32? = nil,
+                 minPlayers: Int = 2,
+                 maxPlayers: Int = 6,
+                 rulesSummary: String = "") throws -> Game {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw LibraryError.emptyName }
         guard !games.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
@@ -266,11 +387,43 @@ final class GameStore: ObservableObject {
         if short.isEmpty { short = trimmed }
         short = String(short.filter { !$0.isWhitespace }.prefix(5))
 
-        let game = Game(name: trimmed, shortName: short,
-                        colorHex: colorHex ?? Self.palette[games.count % Self.palette.count])
+        let game = Game(
+            name: trimmed,
+            shortName: short,
+            colorHex: colorHex ?? Self.palette[games.count % Self.palette.count],
+            minPlayers: min(minPlayers, maxPlayers),
+            maxPlayers: max(minPlayers, maxPlayers),
+            rulesSummary: rulesSummary.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
         games.append(game)
         persist()
         return game
+    }
+
+    func updateGame(_ updated: Game) throws {
+        let trimmed = updated.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw LibraryError.emptyName }
+        guard !games.contains(where: { $0.id != updated.id && $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
+            throw LibraryError.duplicateName(trimmed)
+        }
+        guard let idx = games.firstIndex(where: { $0.id == updated.id }) else { return }
+        var copy = updated
+        copy.name = trimmed
+        var short = copy.shortName.trimmingCharacters(in: .whitespaces)
+        if short.isEmpty { short = trimmed }
+        copy.shortName = String(short.filter { !$0.isWhitespace }.prefix(5))
+        games[idx] = copy
+        persist()
+    }
+
+    func deleteGame(id: UUID) {
+        games.removeAll { $0.id == id }
+        persist()
+    }
+
+    func replaceAll(_ newGames: [Game]) {
+        games = newGames.isEmpty ? Self.defaults : newGames
+        persist()
     }
 
     private func persist() {
@@ -284,8 +437,13 @@ final class GameStore: ObservableObject {
 final class PlayerStore: ObservableObject {
     static let shared = PlayerStore(storage: AppEnvironment.storage)
 
-    static let demoPlayers: [Player] = ["Alex", "Nikita", "Maria", "Piotr", "Ola"]
-        .enumerated().map { Player(name: $0.element, colorIndex: $0.offset) }
+    static let demoPlayers: [Player] = [
+        Player(id: UUID(uuidString: "7A1B0001-0000-4000-8000-000000000001")!, name: "Alex", colorIndex: 0),
+        Player(id: UUID(uuidString: "7A1B0001-0000-4000-8000-000000000002")!, name: "Nikita", colorIndex: 1),
+        Player(id: UUID(uuidString: "7A1B0001-0000-4000-8000-000000000003")!, name: "Maria", colorIndex: 2),
+        Player(id: UUID(uuidString: "7A1B0001-0000-4000-8000-000000000004")!, name: "Piotr", colorIndex: 3),
+        Player(id: UUID(uuidString: "7A1B0001-0000-4000-8000-000000000005")!, name: "Ola", colorIndex: 4)
+    ]
 
     @Published private(set) var players: [Player] = []
     private(set) var seededDemoData = false
@@ -323,6 +481,11 @@ final class PlayerStore: ObservableObject {
         players.append(player)
         persist()
         return player
+    }
+
+    func replaceAll(_ newPlayers: [Player]) {
+        players = newPlayers
+        persist()
     }
 
     private func persist() {
@@ -373,10 +536,39 @@ final class MatchStore: ObservableObject {
         do { try persist() } catch { matches = previous; throw error }
     }
 
+    func update(_ match: LoggedMatch) throws {
+        guard let index = matches.firstIndex(where: { $0.id == match.id }) else { return }
+        let previous = matches
+        matches[index] = match
+        do { try persist() } catch { matches = previous; throw error }
+    }
+
     func delete(id: UUID) throws {
         let previous = matches
         matches.removeAll { $0.id == id }
         do { try persist() } catch { matches = previous; throw error }
+    }
+
+    func exportCSV() -> String {
+        var rows = ["Date,Game,Session,DurationMinutes,Winners,ParticipantsAndScores,Notes"]
+        let formatter = ISO8601DateFormatter()
+        for m in matches.sorted(by: { $0.date > $1.date }) {
+            let dateStr = formatter.string(from: m.date)
+            let gameStr = csvEscape(m.game.name)
+            let sessionStr = csvEscape(m.sessionName ?? "")
+            let durationStr = m.durationMinutes.map(String.init) ?? ""
+            let winnersStr = csvEscape(m.winners.map(\.player.name).joined(separator: "; "))
+            let scoresStr = csvEscape(m.participants.map { "\($0.player.name): \($0.score.map(String.init) ?? "-")" }.joined(separator: "; "))
+            let notesStr = csvEscape(m.notes ?? "")
+            rows.append("\(dateStr),\(gameStr),\(sessionStr),\(durationStr),\(winnersStr),\(scoresStr),\(notesStr)")
+        }
+        return rows.joined(separator: "
+")
+    }
+
+    private func csvEscape(_ text: String) -> String {
+        let escaped = text.replacingOccurrences(of: """, with: """")
+        return ""\(escaped)""
     }
 
     private func persist() throws {
@@ -407,17 +599,28 @@ final class MatchStore: ObservableObject {
     }
 }
 
+// MARK: - Backup Snapshot
+
+struct LibraryBackup: Codable {
+    var exportedAt: Date
+    var games: [Game]
+    var players: [Player]
+    var matches: [MatchRecord]
+}
+
 // MARK: - MatchService (business rules)
 
 enum MatchService {
     static let durationRange = 1...1440
     static let autoPickWinners = true
 
-    static func makeMatch(game: Game?,
+    static func makeMatch(id: UUID = UUID(),
+                          game: Game?,
                           sessionName: String,
                           date: Date?,
                           durationText: String,
                           participants: [Participant],
+                          notes: String? = nil,
                           now: Date = Date()) throws -> LoggedMatch {
         guard let game else { throw MatchValidationError.noGame }
         guard !participants.isEmpty else { throw MatchValidationError.noPlayers }
@@ -445,11 +648,14 @@ enum MatchService {
         }
 
         let name = sessionName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return LoggedMatch(game: game,
+        let cleanNotes = notes?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return LoggedMatch(id: id,
+                           game: game,
                            sessionName: name.isEmpty ? nil : name,
                            date: when,
                            durationMinutes: minutes,
-                           participants: finalParticipants)
+                           participants: finalParticipants,
+                           notes: (cleanNotes?.isEmpty ?? true) ? nil : cleanNotes)
     }
 
     static func withHighestScoreAsWinners(_ participants: [Participant]) -> [Participant] {
