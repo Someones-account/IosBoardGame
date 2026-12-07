@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import Foundation
 import UniformTypeIdentifiers
 
 // MARK: - Export Documents

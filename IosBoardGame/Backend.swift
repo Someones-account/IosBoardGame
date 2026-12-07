@@ -114,6 +114,41 @@ struct Game: Identifiable, Hashable, Codable {
     var rulesSummary: String = ""
 
     var color: Color { Color(hex: colorHex) }
+
+    init(id: UUID = UUID(),
+         name: String,
+         shortName: String,
+         colorHex: UInt32,
+         imageName: String? = nil,
+         minPlayers: Int = 2,
+         maxPlayers: Int = 6,
+         rulesSummary: String = "") {
+        self.id = id
+        self.name = name
+        self.shortName = shortName
+        self.colorHex = colorHex
+        self.imageName = imageName
+        self.minPlayers = minPlayers
+        self.maxPlayers = maxPlayers
+        self.rulesSummary = rulesSummary
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, shortName, colorHex, imageName, minPlayers, maxPlayers, rulesSummary
+    }
+
+    /// Decodes older saved games that predate the player-count and rules fields.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try container.decode(String.self, forKey: .name)
+        shortName = try container.decode(String.self, forKey: .shortName)
+        colorHex = try container.decode(UInt32.self, forKey: .colorHex)
+        imageName = try container.decodeIfPresent(String.self, forKey: .imageName)
+        minPlayers = try container.decodeIfPresent(Int.self, forKey: .minPlayers) ?? 2
+        maxPlayers = try container.decodeIfPresent(Int.self, forKey: .maxPlayers) ?? 6
+        rulesSummary = try container.decodeIfPresent(String.self, forKey: .rulesSummary) ?? ""
+    }
 }
 
 struct Player: Identifiable, Hashable, Codable {
@@ -562,13 +597,12 @@ final class MatchStore: ObservableObject {
             let notesStr = csvEscape(m.notes ?? "")
             rows.append("\(dateStr),\(gameStr),\(sessionStr),\(durationStr),\(winnersStr),\(scoresStr),\(notesStr)")
         }
-        return rows.joined(separator: "
-")
+        return rows.joined(separator: "\n")
     }
 
     private func csvEscape(_ text: String) -> String {
-        let escaped = text.replacingOccurrences(of: """, with: """")
-        return ""\(escaped)""
+        let escaped = text.replacingOccurrences(of: "\"", with: "\"\"")
+        return "\"\(escaped)\""
     }
 
     private func persist() throws {
