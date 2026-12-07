@@ -27,48 +27,43 @@ struct SessionDraft: Equatable {
 }
 
 final class AppRouter: ObservableObject {
+    enum Overlay: Equatable {
+        case settings
+        case matchmaker
+        case result(LoggedMatch)
+    }
+
     @Published var selected: AppTab = .home
-    @Published var showsSettings = false
-    @Published var showsMatchmaker = false
-    @Published var resultMatch: LoggedMatch?
+    @Published private(set) var overlay: Overlay?
     @Published var editingMatch: LoggedMatch?
     @Published var showsDiceRoller = false
     @Published var sessionDraft: SessionDraft?
 
     func go(_ tab: AppTab) {
         selected = tab
-        closeOverlays()
+        overlay = nil
     }
 
     func startSession(game: Game, players: [Player]) {
         sessionDraft = SessionDraft(game: game, players: players)
         selected = .log
-        closeOverlays()
+        overlay = nil
     }
 
     func openSettings() {
-        withAnimation(.easeOut(duration: 0.2)) {
-            closeOtherOverlays(except: .settings)
-            showsSettings = true
-        }
+        overlay = .settings
     }
 
     func closeSettings() {
-        withAnimation(.easeOut(duration: 0.2)) { showsSettings = false }
+        if case .settings = overlay { overlay = nil }
     }
 
     func openMatchmaker() {
-        withAnimation(.easeOut(duration: 0.2)) {
-            closeOtherOverlays(except: .matchmaker)
-            showsMatchmaker = true
-        }
+        overlay = .matchmaker
     }
 
     func openMatchResult(_ match: LoggedMatch) {
-        withAnimation(.easeOut(duration: 0.2)) {
-            closeOtherOverlays(except: .result)
-            resultMatch = match
-        }
+        overlay = .result(match)
     }
 
     func openEditMatch(_ match: LoggedMatch) {
@@ -76,37 +71,20 @@ final class AppRouter: ObservableObject {
     }
 
     func closeMatchmaker() {
-        withAnimation(.easeOut(duration: 0.2)) { showsMatchmaker = false }
+        if case .matchmaker = overlay { overlay = nil }
     }
 
     func closeMatchResult() {
-        withAnimation(.easeOut(duration: 0.2)) { resultMatch = nil }
+        if case .result = overlay { overlay = nil }
     }
 
     func openDiceRoller() {
-        closeOverlays()
+        overlay = nil
         showsDiceRoller = true
     }
 
     func closeDiceRoller() {
         showsDiceRoller = false
-    }
-
-    private enum Overlay: Equatable { case settings, matchmaker, result }
-
-    private func closeOtherOverlays(except overlay: Overlay) {
-        if overlay != .settings { showsSettings = false }
-        if overlay != .matchmaker { showsMatchmaker = false }
-        if overlay != .result { resultMatch = nil }
-    }
-
-    private func closeOverlays() {
-        guard showsSettings || showsMatchmaker || resultMatch != nil else { return }
-        withAnimation(.easeOut(duration: 0.18)) {
-            showsSettings = false
-            showsMatchmaker = false
-            resultMatch = nil
-        }
     }
 }
 
@@ -117,32 +95,43 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            page(.home) { Dashboard(tab: $router.selected) }
-            page(.history) { MatchHistoryScreen() }
-            page(.log) { MatchLoggerScreen() }
-            page(.rulebooks) { RulebooksScreen() }
-
-            if router.showsSettings {
-                SettingsScreen()
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
-                    .zIndex(1)
+            ZStack {
+                page(.home) { Dashboard(tab: $router.selected) }
+                page(.history) { MatchHistoryScreen() }
+                page(.log) { MatchLoggerScreen() }
+                page(.rulebooks) { RulebooksScreen() }
             }
+            .allowsHitTesting(router.overlay == nil)
+            .accessibilityHidden(router.overlay != nil)
 
-            if router.showsMatchmaker {
-                MatchmakerScreen()
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
-                    .zIndex(1)
+            ZStack {
+                switch router.overlay {
+                case .settings:
+                    SettingsScreen()
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                case .matchmaker:
+                    MatchmakerScreen()
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                case .result(let match):
+                    MatchResultScreen(match: match)
+                        .id(match.id)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                case nil:
+                    EmptyView()
+                }
             }
-
-            if let match = router.resultMatch {
-                MatchResultScreen(match: match)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
-                    .zIndex(1)
-            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(router.overlay != nil)
+            .animation(.easeOut(duration: 0.2), value: router.overlay)
         }
         .background(Theme.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            AppTabBar(selection: Binding(get: {router.selected}, set: {router.go($0)})) {
+            AppTabBar(
+                selection: Binding(
+                    get: { router.selected },
+                    set: { router.go($0) }
+                )
+            ) {
                 router.openDiceRoller()
             }
         }
@@ -157,9 +146,6 @@ struct RootView: View {
 
     private func page<Content: View>(_ tab: AppTab, @ViewBuilder content: () -> Content) -> some View {
         let isSelected = router.selected == tab
-            && !router.showsSettings
-            && !router.showsMatchmaker
-            && router.resultMatch == nil
         return content()
             .opacity(isSelected ? 1 : 0)
             .allowsHitTesting(isSelected)
@@ -383,8 +369,7 @@ struct AppTabBar: View {
                     .shadow(color: Theme.accent.opacity(0.35), radius: 10, y: 6)
             }
             .offset(y: -28)
-            .accessibilityLabel("Dice Roller")
-        }
+            .accessibilityLabel("Dice Roller")        }
     }
 
     private func item(_ tab: AppTab) -> some View {
