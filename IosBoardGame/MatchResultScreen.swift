@@ -126,7 +126,7 @@ private struct GameHero: View {
 
     private var fallbackArtwork: some View {
         ZStack {
-            LinearGradient(colors: [game.color.opacity(0.9), game.color, Theme.ink],
+            LinearGradient(colors: [game.color.opacity(0.9), game.color, Color(hex: 0x2A1B14)],
                            startPoint: .topLeading,
                            endPoint: .bottomTrailing)
 
