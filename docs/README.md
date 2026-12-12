@@ -1,6 +1,6 @@
-# TableTop Hub — Developer Documentation
+# IosBoardGame — Developer Documentation
 
-**TableTop Hub** (Xcode target `IosBoardGame`) is a single-module SwiftUI app for tracking board-game sessions. It maintains a game/rulebook library, a player roster with avatars, match logging and history, tournament brackets, a dice roller, and local import/export. There is no networking and no third-party dependency.
+**IosBoardGame** (Xcode target `IosBoardGame`) is a single-module SwiftUI app for tracking board-game sessions. It maintains a game/rulebook library, a player roster with avatars, match logging and history, tournament brackets, a dice roller, and local import/export. There is no networking and no third-party dependency.
 
 > **Verification status:** this documentation is based on a static review of the current `main` branch. The authoring environment is Linux without Xcode, so the app has not been built or run here. Behaviors described below are derived from source; anything unverified is called out in [ONBOARDING.md](ONBOARDING.md#known-risks).
 
