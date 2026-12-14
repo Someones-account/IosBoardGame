@@ -57,6 +57,9 @@ final class AppSettings: ObservableObject {
     @Published var darkMode: Bool {
         didSet { UserDefaults.standard.set(darkMode, forKey: "settings.darkMode") }
     }
+    @Published var soundEffectsEnabled: Bool {
+        didSet { UserDefaults.standard.set(soundEffectsEnabled, forKey: "settings.soundEffectsEnabled") }
+    }
     @Published var fontChoice: AppFontChoice {
         didSet { UserDefaults.standard.set(fontChoice.rawValue, forKey: "settings.fontChoice") }
     }
@@ -80,6 +83,7 @@ final class AppSettings: ObservableObject {
     init() {
         let defaults = UserDefaults.standard
         self.darkMode = defaults.object(forKey: "settings.darkMode") as? Bool ?? false
+        self.soundEffectsEnabled = defaults.object(forKey: "settings.soundEffectsEnabled") as? Bool ?? true
         if let rawFont = defaults.string(forKey: "settings.fontChoice"),
            let parsedFont = AppFontChoice(rawValue: rawFont) {
             self.fontChoice = parsedFont

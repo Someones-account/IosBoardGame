@@ -375,6 +375,7 @@ struct DiceRollerScreen: View {
     private func rollDice() {
         guard !isRolling else { return }
         isRolling = true
+        SoundEffects.shared.playDiceRoll()
 
         Task { @MainActor in
             for step in 0..<6 {

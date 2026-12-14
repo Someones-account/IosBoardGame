@@ -160,6 +160,7 @@ struct RulebooksScreen: View {
     @State private var searchText = ""
     @State private var selectedGame: Game?
     @State private var showAddGameSheet = false
+    @State private var showWalkthrough = false
 
     private var filteredGames: [Game] {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -210,6 +211,47 @@ struct RulebooksScreen: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 12) {
+                    Button {
+                        showWalkthrough = true
+                    } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 52, height: 52)
+                                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.accent))
+
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text("App Walkthrough")
+                                        .font(.system(size: 17, weight: .bold))
+                                        .foregroundStyle(Theme.ink)
+                                    Spacer()
+                                    Text("Video")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(Theme.badgeText)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(Capsule().fill(Theme.badgeBg))
+                                }
+
+                                Text("Watch a quick tour of Dashboard, Logger, Dice Roller, and Brackets.")
+                                    .font(.system(size: 13.5))
+                                    .foregroundStyle(Theme.muted)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                            }
+
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(Theme.muted.opacity(0.75))
+                        }
+                        .padding(14)
+                        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.card))
+                        .shadow(color: Theme.shadow, radius: 8, y: 3)
+                    }
+                    .buttonStyle(.plain)
+
                     ForEach(filteredGames) { game in
                         Button {
                             selectedGame = game
@@ -261,6 +303,9 @@ struct RulebooksScreen: View {
         }
         .sheet(isPresented: $showAddGameSheet) {
             AddGameSheet(store: gameStore) { _ in }
+        }
+        .sheet(isPresented: $showWalkthrough) {
+            WalkthroughVideoSheet()
         }
     }
 }
