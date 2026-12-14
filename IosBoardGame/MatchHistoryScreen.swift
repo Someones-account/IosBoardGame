@@ -299,13 +299,8 @@ private struct MatchRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Text(match.game.shortName)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(.white)
-                .minimumScaleFactor(0.7)
-                .lineLimit(1)
+            GameArtworkView(game: match.game, cornerRadius: 14)
                 .frame(width: 52, height: 52)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(match.game.color))
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
