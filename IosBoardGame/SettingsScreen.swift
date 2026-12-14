@@ -63,6 +63,7 @@ struct SettingsScreen: View {
     @State private var statusAlertTitle = ""
     @State private var statusAlertMessage = ""
     @State private var showStatusAlert = false
+    @State private var showWalkthrough = false
 
     private var appVersion: String {
         let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -140,6 +141,12 @@ struct SettingsScreen: View {
                                 action: { showBackupImporter = true })
                 }
 
+                SettingsSection("Audio") {
+                    SettingsToggleRow(title: "Sound effects",
+                                      subtitle: "Play audio when rolling dice",
+                                      isOn: $settings.soundEffectsEnabled)
+                }
+
                 SettingsSection("Display") {
                     SettingsToggleRow(title: "Dark mode",
                                       subtitle: "Switch between light and dark appearance",
@@ -173,6 +180,9 @@ struct SettingsScreen: View {
                 }
 
                 SettingsSection("About") {
+                    SettingsRow(title: "App walkthrough",
+                                subtitle: "Watch a quick video tour of TableTop Hub",
+                                action: { showWalkthrough = true })
                     SettingsValueRow(title: "Version", value: appVersion)
                     SettingsValueRow(title: "Authors", value: "TableTop Hub Team")
                 }
@@ -211,6 +221,9 @@ struct SettingsScreen: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(statusAlertMessage)
+        }
+        .sheet(isPresented: $showWalkthrough) {
+            WalkthroughVideoSheet()
         }
     }
 
