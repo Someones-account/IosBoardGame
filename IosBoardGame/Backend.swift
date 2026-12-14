@@ -108,7 +108,7 @@ struct Game: Identifiable, Hashable, Codable {
     var name: String
     var shortName: String       // text inside the circle (max 5 characters)
     var colorHex: UInt32
-    var imageName: String? = nil // asset-catalog hero artwork, if available
+    var imageName: String? = "HoMM" // asset-catalog hero artwork, if available
     var minPlayers: Int = 2
     var maxPlayers: Int = 6
     var rulesSummary: String = ""
@@ -400,7 +400,7 @@ final class GameStore: ObservableObject {
             name: "Catan",
             shortName: "Catan",
             colorHex: 0x4E7A63,
-            imageName: "catan_box",
+            imageName: "Catan",
             minPlayers: 3,
             maxPlayers: 4,
             rulesSummary: "Collect and trade Brick, Lumber, Wool, Grain, and Ore to build roads, settlements, and cities. First player to reach 10 Victory Points on their turn wins."
@@ -410,7 +410,7 @@ final class GameStore: ObservableObject {
             name: "HoMM",
             shortName: "HoMM",
             colorHex: 0x5C7FA3,
-            imageName: "homm_box",
+            imageName: "HoMM",
             minPlayers: 2,
             maxPlayers: 4,
             rulesSummary: "Explore tiles, flag mines, recruit fantasy armies, and level up your Hero. Capture enemy towns or fulfill the scenario objective to claim victory."
@@ -420,7 +420,7 @@ final class GameStore: ObservableObject {
             name: "Munchkin",
             shortName: "Munch",
             colorHex: 0xC98B4A,
-            imageName: "munchkin_box",
+            imageName: "Munchkin",
             minPlayers: 3,
             maxPlayers: 6,
             rulesSummary: "Kick open dungeon doors, fight monsters, equip ridiculous gear, and backstab friends. First player to reach Level 10 by defeating a monster wins."

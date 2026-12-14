@@ -114,6 +114,7 @@ final class MatchLoggerViewModel: ObservableObject {
     }
 
     func log() {
+        print(selectedGame?.imageName ?? "nil")
         do {
             let match = try MatchService.makeMatch(
                 game: selectedGame,
