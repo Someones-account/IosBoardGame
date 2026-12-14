@@ -225,6 +225,55 @@ struct MatchLoggerScreen: View {
     }
 }
 
+struct GameArtworkView: View {
+    let game: Game
+    var cornerRadius: CGFloat = 12
+    var isCircle: Bool = false
+
+    private var assetImage: Image? {
+        #if canImport(UIKit)
+        guard let name = game.imageName, !name.isEmpty, UIImage(named: name) != nil else {
+            return nil
+        }
+        return Image(name)
+        #else
+        return nil
+        #endif
+    }
+
+    var body: some View {
+        Group {
+            if let assetImage {
+                assetImage
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                ZStack {
+                    game.color
+                    Text(game.shortName)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.white)
+                        .minimumScaleFactor(0.7)
+                        .lineLimit(1)
+                        .padding(4)
+                }
+            }
+        }
+        .clipShape(shape)
+        .overlay(
+            shape.stroke(Theme.ink.opacity(0.08), lineWidth: 1)
+        )
+    }
+
+    private var shape: AnyShape {
+        if isCircle {
+            AnyShape(Circle())
+        } else {
+            AnyShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        }
+    }
+}
+
 // MARK: - Edit Match Sheet
 
 struct EditMatchSheet: View {
@@ -500,17 +549,14 @@ private struct GamePickerCard: View {
 private struct GameChip: View {
     let game: Game
     let isSelected: Bool
+
     var body: some View {
         VStack(spacing: 6) {
-            Text(game.shortName)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(.white)
-                .minimumScaleFactor(0.7)
-                .lineLimit(1)
+            GameArtworkView(game: game, isCircle: true)
                 .frame(width: 52, height: 52)
-                .background(Circle().fill(game.color))
                 .padding(3)
                 .overlay(Circle().strokeBorder(isSelected ? Theme.accent : .clear, lineWidth: 2))
+
             Text(game.name)
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.muted)
@@ -519,7 +565,6 @@ private struct GameChip: View {
         .frame(width: 62)
     }
 }
-
 // MARK: Details
 
 private struct DetailsCard: View {
